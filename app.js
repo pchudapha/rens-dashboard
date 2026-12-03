@@ -440,36 +440,6 @@ function drawHeat() {
     .text((d) => (d.a ? d3.format('.1f')(d.p) : '–'));
 }
 
-function drawTable() {
-  const t = T(), rows = yearRows(), period = t.period(rows.map((r) => r.m));
-  const thead = document.querySelector('#pnl thead'), tbody = document.querySelector('#pnl tbody');
-  const hr = document.createElement('tr');
-  [t.item, ...rows.map((r) => t.mShort(r.m)), t.totalFor(period), t.vsRevenue].forEach((x, i, arr) => {
-    const th = document.createElement('th'); th.textContent = x; if (i >= arr.length - 2) th.className = 'col-total'; hr.appendChild(th);
-  });
-  thead.replaceChildren(hr);
-  const inc = d3.sum(rows, (r) => r.income), out = [];
-  const line = (label, vals, cls) => {
-    const tr = document.createElement('tr'); tr.className = cls;
-    const c0 = document.createElement('td'); c0.textContent = item(label); tr.appendChild(c0);
-    vals.forEach((v) => { const td = document.createElement('td'); td.textContent = money(v); if (v < 0) td.className = 'neg'; tr.appendChild(td); });
-    const sum = d3.sum(vals);
-    const a = document.createElement('td'); a.textContent = money(sum); a.className = 'col-total' + (sum < 0 ? ' neg' : '');
-    const p = document.createElement('td'); p.textContent = inc ? pct(sum / inc * 100) : ''; p.className = 'col-total' + (sum < 0 ? ' neg' : '');
-    tr.append(a, p); out.push(tr);
-  };
-  const sec = (s) => { const tr = document.createElement('tr'); tr.className = 'sec'; const td = document.createElement('td'); td.textContent = t.sections[s]; td.colSpan = rows.length + 3; tr.appendChild(td); out.push(tr); };
-  const of = (k) => rows.map((r) => r[k]);
-  const items = (s) => LINES.filter((l) => l.s === s).forEach((l) => { const v = rows.map((r) => l.v[r.i]); if (v.some((x) => x)) line(l.n, v, 'item'); });
-  sec('Income'); items('Income'); line('Total Income', of('income'), 'total');
-  sec('COGS'); items('COGS'); line('Total Cost of Goods Sold', of('cogs'), 'total');
-  line('Gross Profit', of('gross'), 'key');
-  sec('Operating'); items('Operating'); line('Total Operating Expenses', of('opex'), 'total');
-  sec('Payroll'); items('Payroll'); line('Total Payroll Expenses', of('payroll'), 'total');
-  line('Total Expenses', rows.map((r) => r.opex + r.payroll), 'total');
-  line('Profit', of('profit'), 'key');
-  tbody.replaceChildren(...out);
-}
 
 function fillMonths() {
   const t = T(), sel = document.getElementById('wf-month'), rows = yearRows();
@@ -482,7 +452,7 @@ function render() {
   applyStatic();
   if (!S.length) return;
   drawStatus(); drawYearSwitch(); drawHeader(); fillMonths();
-  [drawRevenue, drawYoY, drawProfit, drawStructure, drawPrime, drawWaterfall, drawOpex, drawHeat, drawTable].forEach((fn) => {
+  [drawRevenue, drawYoY, drawProfit, drawStructure, drawPrime, drawWaterfall, drawOpex, drawHeat].forEach((fn) => {
     try { fn(); } catch (e) { console.error(fn.name, e); }
   });
 }
