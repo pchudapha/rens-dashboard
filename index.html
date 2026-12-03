@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#12281c">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ren Robot Dashboard</title>
-<meta name="description" content="Profit and loss dashboard for Rens Cafe & Bistro, Ren Robot Ltd.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23257de0'/%3E%3Crect x='6' y='9' width='12' height='9' rx='2.5' fill='none' stroke='white' stroke-width='1.8'/%3E%3Cpath d='M12 9V5.5' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+<title>Rens Cafe &amp; Bistro P&amp;L</title>
+<meta name="description" content="Profit and loss dashboard for Rens Cafe &amp; Bistro.">
+<link rel="icon" href="logo.webp" type="image/webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
@@ -15,19 +16,10 @@
 <div class="app">
   <aside class="side">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3.5" r="1" fill="#fff"/><circle cx="9.5" cy="13" r="1.2" fill="#fff" stroke="none"/><circle cx="14.5" cy="13" r="1.2" fill="#fff" stroke="none"/><path d="M2.5 12v3M21.5 12v3"/></svg>
-      </div>
-      <div>
-        <div class="brand-name">Ren Robot Ltd.</div>
-        <div class="brand-sub" data-i18n="brandSub">Management Dashboard</div>
-      </div>
+      <img class="brand-logo" src="logo.webp" alt="Rens Thai Bistro" width="640" height="406">
+      <div class="brand-rule" aria-hidden="true"></div>
+      <div class="brand-sub" data-i18n="brandSub">P&amp;L Dashboard</div>
     </div>
-    <nav class="nav" aria-label="Businesses">
-      <p class="nav-label" data-i18n="navLabel">Businesses</p>
-      <button type="button" data-page="cafe" aria-current="page">Rens Cafe &amp; Bistro</button>
-      <button type="button" data-page="robot">Ren Robot <span class="pill" data-i18n="soon">Coming soon</span></button>
-    </nav>
     <div class="lang" role="group" aria-label="Language" id="lang-switch">
       <button type="button" data-lang="en" aria-pressed="true">EN</button>
       <button type="button" data-lang="zh" aria-pressed="false">中文</button>
@@ -129,12 +121,6 @@
       </details>
     </section>
 
-    <section class="page" id="robot" hidden>
-      <div class="card empty">
-        <h2>Ren Robot</h2>
-        <p data-i18n="robotEmpty"></p>
-      </div>
-    </section>
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.8.5/dist/d3.min.js"></script>

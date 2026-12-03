@@ -5,7 +5,7 @@
 
   const en = {
     htmlLang: 'en',
-    brandSub: 'Management Dashboard', navLabel: 'Businesses', soon: 'Coming soon',
+    brandSub: 'P&L Dashboard',
     eyebrow: 'Profit & Loss', loading: 'Loading data from Google Sheets…',
     food: 'Food', drink: 'Drinks', profitWord: 'Profit', lossWord: 'Loss',
     cogs: 'Cost of goods sold', payroll: 'Payroll', opex: 'Operating expenses',
@@ -35,7 +35,6 @@
     note1: 'Figures are read live from the "P&L" tab of the company Google Sheet each time the page opens. The tab has no month header, so its columns are read in order from January 2025.',
     note2: 'Prime cost = cost of goods sold + all payroll expenses, divided by total income. The 60–65% band is a common restaurant benchmark, not a company target.',
     note3: 'Edit the Google Sheet and reload this page to see the change. Add a new month as the next column pair, before the total column.',
-    robotEmpty: 'This page is reserved for the Ren Robot profit & loss. It will use the same layout as Rens Cafe & Bistro once the data is ready.',
     kpi: {
       revenue: (p) => `Revenue (${p})`, gross: 'Gross margin', profit: 'Net profit (loss)', prime: (t) => `Prime cost (target ${t[0]}–${t[1]}%)`,
       drink: 'Drinks share of sales', vs: (p) => `vs ${p}`, pts: 'pts', noPrior: 'No prior-year data to compare',
@@ -62,7 +61,7 @@
 
   const zh = {
     htmlLang: 'zh-Hans',
-    brandSub: '管理仪表板', navLabel: '业务', soon: '即将推出',
+    brandSub: '损益仪表板',
     eyebrow: '损益表', loading: '正在从 Google 表格加载数据…',
     food: '餐食', drink: '饮品', profitWord: '盈利', lossWord: '亏损',
     cogs: '销售成本', payroll: '人工费用', opex: '运营费用',
@@ -92,7 +91,6 @@
     note1: '每次打开页面时，数据都会从公司 Google 表格的"P&L"工作表实时读取。该工作表没有月份标题，因此各列按顺序从 2025 年 1 月开始读取。',
     note2: '主要成本 = 销售成本 + 全部人工费用，再除以总营收。60–65% 是餐饮业常用参考区间，并非公司目标。',
     note3: '修改 Google 表格后重新加载本页即可看到更新。新增月份时，请在合计列之前添加新的一组列。',
-    robotEmpty: '此页面预留给 Ren Robot 的损益表，数据准备好后将采用与 Rens Cafe & Bistro 相同的版式。',
     kpi: {
       revenue: (p) => `营收（${p}）`, gross: '毛利率', profit: '净利润（亏损）', prime: (t) => `主要成本（目标 ${t[0]}–${t[1]}%）`,
       drink: '饮品销售占比', vs: (p) => `对比 ${p}`, pts: '个百分点', noPrior: '无上年数据可对比',

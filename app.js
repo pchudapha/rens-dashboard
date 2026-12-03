@@ -460,15 +460,10 @@ function render() {
 /* ---------- events ---------- */
 document.getElementById('wf-month').addEventListener('change', (e) => { state.month = e.target.value; drawWaterfall(); });
 document.querySelectorAll('#lang-switch button').forEach((b) => b.addEventListener('click', () => { window.I18N.set(b.dataset.lang); render(); }));
-document.querySelectorAll('.nav button').forEach((b) => b.addEventListener('click', () => {
-  document.querySelectorAll('.nav button').forEach((o) => (o === b ? o.setAttribute('aria-current', 'page') : o.removeAttribute('aria-current')));
-  document.querySelectorAll('.page').forEach((p) => { p.hidden = p.id !== b.dataset.page; });
-  if (b.dataset.page === 'cafe') render();
-}));
 let lastW = 0;
 new ResizeObserver(() => {
   const w = document.querySelector('.main').clientWidth;
-  if (Math.abs(w - lastW) > 4) { lastW = w; if (S.length && !document.getElementById('cafe').hidden) render(); }
+  if (Math.abs(w - lastW) > 4) { lastW = w; if (S.length) render(); }
 }).observe(document.querySelector('.main'));
 
 applyStatic();
