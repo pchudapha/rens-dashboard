@@ -1,138 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ren Robot Dashboard</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Profit and loss dashboard for Rens Cafe & Bistro, Ren Robot Ltd.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23257de0'/%3E%3Crect x='6' y='9' width='12' height='9' rx='2.5' fill='none' stroke='white' stroke-width='1.8'/%3E%3Cpath d='M12 9V5.5' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<style>
-/* Layout: app shell — fixed sidebar of businesses on the left, scrolling report on the right; collapses to a top bar on phones. */
-:root {
-  --bg: #f4f6f9;
-  --surface: #ffffff;
-  --ink: #171b21;
-  --muted: #5d6573;
-  --line: #e3e7ed;
-  --axis: #c2c8d1;
-  --side: #10151c;
-  --side-ink: #e9edf2;
-  --side-muted: #8b95a3;
-  --s1: #257de0;  /* food / COGS */
-  --s2: #f47230;  /* drink / payroll */
-  --s3: #00b894;  /* operating */
-  --prev: #b9c0ca; /* prior-year comparison */
-  --good: #0a8f1f;
-  --good-fill: #0aac23;
-  --bad: #c9302f;
-  --bad-fill: #dc3c3d;
-  --band: rgba(10, 172, 35, 0.12);
-  --on-fill: #ffffff;
-  --shadow: 0 1px 2px rgba(16, 21, 28, 0.06), 0 8px 24px rgba(16, 21, 28, 0.04);
-  --font-display: "Bai Jamjuree", "IBM Plex Sans Thai", system-ui, sans-serif;
-  --font-body: "IBM Plex Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --r: 12px;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0c0f13; --surface: #161a20; --ink: #eef1f4; --muted: #9aa3b0; --line: #282e37; --axis: #3e4652;
-    --side: #080a0d; --side-ink: #e9edf2; --side-muted: #7f8a99;
-    --s1: #338ced; --s2: #e76624; --s3: #00a888; --prev: #4b5462;
-    --good: #53c556; --good-fill: #0aac23; --bad: #eb6263; --bad-fill: #dc3c3d; --band: rgba(83, 197, 86, 0.14);
-    --on-fill: #ffffff; --shadow: none; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0c0f13; --surface: #161a20; --ink: #eef1f4; --muted: #9aa3b0; --line: #282e37; --axis: #3e4652;
-  --side: #080a0d; --side-ink: #e9edf2; --side-muted: #7f8a99;
-  --s1: #338ced; --s2: #e76624; --s3: #00a888; --prev: #4b5462;
-  --good: #53c556; --good-fill: #0aac23; --bad: #eb6263; --bad-fill: #dc3c3d; --band: rgba(83, 197, 86, 0.14);
-  --on-fill: #ffffff; --shadow: none; color-scheme: dark;
-}
-body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.55; }
-* { box-sizing: border-box; }
-.app { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
-.side { background: var(--side); color: var(--side-ink); padding-block: 28px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: 20px; display: flex; flex-direction: column; gap: 28px; position: sticky; top: 0; height: 100vh; }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand-mark { width: 34px; height: 34px; border-radius: 9px; background: var(--s1); display: grid; place-items: center; flex: none; }
-.brand-mark svg { width: 20px; height: 20px; }
-.brand-name { font-family: var(--font-display); font-weight: 700; font-size: 16px; line-height: 1.1; }
-.brand-sub { font-size: 11px; color: var(--side-muted); letter-spacing: .04em; }
-.nav { display: flex; flex-direction: column; gap: 4px; }
-.nav-label { font-size: 11px; color: var(--side-muted); letter-spacing: .08em; text-transform: uppercase; margin: 0 0 6px 10px; }
-.nav button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 8px; color: var(--side-muted); cursor: pointer; font-size: 14px; }
-.nav button:hover { color: var(--side-ink); background: rgba(255,255,255,.05); }
-.nav button[aria-current="page"] { color: var(--side-ink); background: rgba(255,255,255,.09); font-weight: 500; }
-.nav button:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
-.pill { font-size: 10px; padding: 1px 7px; border-radius: 99px; border: 1px solid rgba(255,255,255,.18); color: var(--side-muted); }
-.side-foot { margin-top: auto; font-size: 11px; color: var(--side-muted); line-height: 1.6; }
-.main { padding-block: 28px 56px; padding-left: max(16px, min(40px, 4vw)); padding-right: max(16px, env(safe-area-inset-right, 0px), min(40px, 4vw)); display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-.page[hidden] { display: none !important; }
-.page { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.eyebrow { margin: 0 0 4px; font-size: 12px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
-h1 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(24px, 3.2vw, 32px); line-height: 1.15; text-wrap: balance; }
-.take { margin: 6px 0 0; max-width: 72ch; color: var(--muted); font-size: 15px; }
-.take b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
-.seg button { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 7px; font-size: 13px; color: var(--muted); }
-.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); font-weight: 500; }
-.seg button:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 18px 20px; min-width: 0; }
-.kpi-label { margin: 0; font-size: 12.5px; color: var(--muted); }
-.kpi-value { margin: 6px 0 4px; font-family: var(--font-display); font-weight: 600; font-size: 26px; line-height: 1.1; letter-spacing: -.01em; }
-.kpi-delta { margin: 0; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.up { color: var(--good); font-weight: 600; }
-.down { color: var(--bad); font-weight: 600; }
-.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
-.span-12 { grid-column: span 12; } .span-7 { grid-column: span 7; } .span-5 { grid-column: span 5; } .span-6 { grid-column: span 6; }
-@media (max-width: 1100px) { .span-7, .span-5, .span-6 { grid-column: span 12; } }
-.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 16px; margin-bottom: 10px; }
-.card h2 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 16.5px; line-height: 1.3; text-wrap: balance; }
-.sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
-.legend li { display: inline-flex; align-items: center; gap: 6px; }
-.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-.sw-line { width: 16px; height: 0; border-top: 2px solid var(--s1); border-radius: 0; }
-.sw-band { width: 16px; height: 10px; background: var(--band); border-radius: 2px; }
-.chart { position: relative; width: 100%; }
-.chart svg { display: block; width: 100%; overflow: visible; }
-.chart text { font-family: var(--font-body); }
-.tick text, .lbl { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.tick line, .grid-line { stroke: var(--line); }
-.base { stroke: var(--axis); }
-.val { fill: var(--ink); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tip { position: absolute; z-index: 10; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.14); padding: 8px 10px; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tip-h { color: var(--ink); font-weight: 600; margin-bottom: 2px; }
-.tip-row { display: flex; align-items: center; gap: 6px; }
-.tip-row b { margin-left: auto; padding-left: 14px; color: var(--ink); font-weight: 500; }
-.select { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
-.tablewrap { overflow-x: auto; margin: 0 -4px; }
-table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); }
-thead th { color: var(--muted); font-weight: 500; font-size: 12px; }
-tr.sec td { color: var(--muted); font-weight: 600; font-size: 11.5px; letter-spacing: .05em; padding-top: 16px; border-bottom: 0; }
-tr.item td:first-child { padding-left: 22px; }
-tr.total td { font-weight: 600; }
-tr.key td { font-weight: 700; border-top: 1.5px solid var(--ink); }
-td.neg { color: var(--bad); }
-td.col-total { background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
-.notes { font-size: 12.5px; color: var(--muted); }
-.notes summary { cursor: pointer; color: var(--ink); font-size: 14px; }
-.notes ul { margin: 10px 0 0; padding-left: 1.2em; max-width: 80ch; line-height: 1.8; }
-.empty { display: grid; place-items: center; text-align: center; padding: 72px 20px; gap: 8px; }
-.empty h2 { margin: 0; font-family: var(--font-display); font-size: 22px; }
-.empty p { margin: 0; color: var(--muted); max-width: 46ch; }
-@media (max-width: 860px) {
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-block: 14px; padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-left: max(16px, env(safe-area-inset-left, 0px)); }
-  .nav { flex-direction: row; flex-wrap: wrap; }
-  .nav-label, .side-foot { display: none; }
-  .main { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
-}
-@media (prefers-reduced-motion: no-preference) { .chart svg { animation: fade .35s ease-out; } @keyframes fade { from { opacity: .3; } to { opacity: 1; } } }
-</style>
-
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
 <div class="app">
   <aside class="side">
     <div class="brand">
@@ -141,142 +20,117 @@ td.col-total { background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
       </div>
       <div>
         <div class="brand-name">Ren Robot Ltd.</div>
-        <div class="brand-sub">Management Dashboard</div>
+        <div class="brand-sub" data-i18n="brandSub">Management Dashboard</div>
       </div>
     </div>
-    <nav class="nav" aria-label="ธุรกิจ">
-      <p class="nav-label">ธุรกิจ</p>
+    <nav class="nav" aria-label="Businesses">
+      <p class="nav-label" data-i18n="navLabel">Businesses</p>
       <button type="button" data-page="cafe" aria-current="page">Rens Cafe &amp; Bistro</button>
-      <button type="button" data-page="robot">Ren Robot <span class="pill">เร็วๆ นี้</span></button>
+      <button type="button" data-page="robot">Ren Robot <span class="pill" data-i18n="soon">Coming soon</span></button>
     </nav>
-    <div class="side-foot">ข้อมูลตัวอย่างสำหรับ demo<br>ม.ค. 2025 – มิ.ย. 2026</div>
+    <div class="lang" role="group" aria-label="Language" id="lang-switch">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+    </div>
+    <div class="side-foot"><span class="status-dot off" id="status-dot"></span><span id="status-text">Loading…</span></div>
   </aside>
 
   <main class="main">
     <section class="page" id="cafe">
       <header class="head">
         <div>
-          <p class="eyebrow">งบกำไรขาดทุน (P&amp;L)</p>
+          <p class="eyebrow" data-i18n="eyebrow">Profit &amp; Loss</p>
           <h1>Rens Cafe &amp; Bistro</h1>
-          <p class="take" id="takeaway">กำลังคำนวณ…</p>
+          <p class="take" id="takeaway" data-i18n="loading">Loading data from Google Sheets…</p>
         </div>
         <div class="controls">
-          <div class="seg" role="group" aria-label="เลือกปี" id="year-switch">
-            <button type="button" data-year="2025" aria-pressed="false">ปี 2025</button>
-            <button type="button" data-year="2026" aria-pressed="true">ปี 2026 (ม.ค.–มิ.ย.)</button>
-          </div>
+          <div class="seg" role="group" aria-label="Year" id="year-switch"></div>
         </div>
       </header>
 
-      <div class="kpis" id="kpis"></div>
+      <div class="banner" id="banner" hidden></div>
 
-      <div class="grid">
+      <div class="kpis" id="kpis">
+        <div class="card skeleton"></div><div class="card skeleton"></div><div class="card skeleton"></div><div class="card skeleton"></div><div class="card skeleton"></div>
+      </div>
+
+      <div class="grid" id="charts">
         <article class="card span-7" id="revenue">
           <div class="card-head">
-            <div>
-              <h2>รายได้รายเดือน แยกอาหารและเครื่องดื่ม</h2>
-              <p class="sub">เริ่มแยกยอดขายเครื่องดื่มตั้งแต่ ม.ค. 2026 ก่อนหน้านั้นรวมอยู่ในยอดอาหาร</p>
-            </div>
-            <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span>อาหาร</li><li><span class="sw" style="background:var(--s2)"></span>เครื่องดื่ม</li></ul>
+            <div><h2 data-i18n="revTitle"></h2><p class="sub" id="rev-sub"></p></div>
+            <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span><span data-i18n="food"></span></li><li><span class="sw" style="background:var(--s2)"></span><span data-i18n="drink"></span></li></ul>
           </div>
           <div class="chart" id="c-revenue"></div>
         </article>
 
         <article class="card span-5" id="yoy">
           <div class="card-head">
-            <div>
-              <h2>รายได้ 2026 เทียบช่วงเดียวกันปี 2025</h2>
-              <p class="sub">ตัวเลขด้านบนแท่งคือการเติบโตเทียบปีก่อน</p>
-            </div>
-            <ul class="legend"><li><span class="sw" style="background:var(--prev)"></span>2025</li><li><span class="sw" style="background:var(--s1)"></span>2026</li></ul>
+            <div><h2 id="yoy-title"></h2><p class="sub" data-i18n="yoySub"></p></div>
+            <ul class="legend" id="yoy-legend"></ul>
           </div>
           <div class="chart" id="c-yoy"></div>
         </article>
 
         <article class="card span-12" id="profit">
           <div class="card-head">
-            <div>
-              <h2>กำไร (ขาดทุน) สุทธิรายเดือน</h2>
-              <p class="sub">แท่งสีเขียวคือเดือนที่มีกำไร สีแดงคือเดือนที่ขาดทุน</p>
-            </div>
-            <ul class="legend"><li><span class="sw" style="background:var(--good-fill)"></span>กำไร</li><li><span class="sw" style="background:var(--bad-fill)"></span>ขาดทุน</li></ul>
+            <div><h2 data-i18n="profitTitle"></h2><p class="sub" data-i18n="profitSub"></p></div>
+            <ul class="legend"><li><span class="sw" style="background:var(--good-fill)"></span><span data-i18n="profitWord"></span></li><li><span class="sw" style="background:var(--bad-fill)"></span><span data-i18n="lossWord"></span></li></ul>
           </div>
           <div class="chart" id="c-profit"></div>
         </article>
 
         <article class="card span-7" id="structure">
           <div class="card-head">
-            <div>
-              <h2>รายได้ทุก $100 ถูกใช้ไปกับอะไร</h2>
-              <p class="sub">แท่งที่สูงเกินเส้น 100 คือเดือนที่ต้นทุนรวมมากกว่ารายได้</p>
-            </div>
-            <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span>ต้นทุนขาย</li><li><span class="sw" style="background:var(--s2)"></span>ค่าแรง</li><li><span class="sw" style="background:var(--s3)"></span>ค่าใช้จ่ายดำเนินงาน</li><li><span class="sw" style="background:var(--good-fill)"></span>กำไร</li></ul>
+            <div><h2 data-i18n="structTitle"></h2><p class="sub" data-i18n="structSub"></p></div>
+            <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span><span data-i18n="cogs"></span></li><li><span class="sw" style="background:var(--s2)"></span><span data-i18n="payroll"></span></li><li><span class="sw" style="background:var(--s3)"></span><span data-i18n="opex"></span></li><li><span class="sw" style="background:var(--good-fill)"></span><span data-i18n="profitWord"></span></li></ul>
           </div>
           <div class="chart" id="c-structure"></div>
         </article>
 
         <article class="card span-5" id="prime">
           <div class="card-head">
-            <div>
-              <h2>Prime Cost เทียบเป้าหมาย</h2>
-              <p class="sub">ต้นทุนขาย + ค่าแรง เป็น % ของรายได้</p>
-            </div>
-            <ul class="legend"><li><span class="sw sw-line"></span>Prime cost</li><li><span class="sw sw-band"></span>เป้าหมาย 60–65%</li></ul>
+            <div><h2 data-i18n="primeTitle"></h2><p class="sub" data-i18n="primeSub"></p></div>
+            <ul class="legend"><li><span class="sw sw-line"></span>Prime cost</li><li><span class="sw sw-band"></span><span data-i18n="target"></span></li></ul>
           </div>
           <div class="chart" id="c-prime"></div>
         </article>
 
         <article class="card span-6" id="waterfall">
           <div class="card-head">
-            <div>
-              <h2>จากรายได้สู่กำไรสุทธิ</h2>
-              <p class="sub">เงินแต่ละก้อนถูกหักออกไปตรงไหน</p>
-            </div>
-            <label class="sub" for="wf-month">เดือน
-              <select class="select" id="wf-month"></select>
-            </label>
+            <div><h2 data-i18n="wfTitle"></h2><p class="sub" data-i18n="wfSub"></p></div>
+            <label class="sub" for="wf-month"><span data-i18n="month"></span> <select class="select" id="wf-month"></select></label>
           </div>
           <div class="chart" id="c-waterfall"></div>
         </article>
 
         <article class="card span-6" id="opex">
           <div class="card-head">
-            <div>
-              <h2>ค่าใช้จ่ายดำเนินงานสูงสุด</h2>
-              <p class="sub" id="opex-sub">ยอดรวมทั้งปี</p>
-            </div>
+            <div><h2 data-i18n="opexTitle"></h2><p class="sub" id="opex-sub"></p></div>
           </div>
           <div class="chart" id="c-opex"></div>
         </article>
 
         <article class="card span-12" id="cogs">
           <div class="card-head">
-            <div>
-              <h2>ต้นทุนวัตถุดิบแยกหมวด (% ของรายได้)</h2>
-              <p class="sub">ยิ่งสีเข้มยิ่งกินสัดส่วนรายได้มาก ชี้ที่ช่องเพื่อดูยอดเงิน</p>
-            </div>
+            <div><h2 data-i18n="heatTitle"></h2><p class="sub" data-i18n="heatSub"></p></div>
           </div>
           <div class="tablewrap"><div class="chart" id="c-heat"></div></div>
         </article>
 
         <article class="card span-12" id="table">
           <div class="card-head">
-            <div>
-              <h2>งบกำไรขาดทุนฉบับเต็ม</h2>
-              <p class="sub">ซ่อนรายการที่เป็นศูนย์ทั้งปี · ตัวเลขสีแดงคือค่าติดลบ</p>
-            </div>
+            <div><h2 data-i18n="tableTitle"></h2><p class="sub" data-i18n="tableSub"></p></div>
           </div>
           <div class="tablewrap"><table id="pnl"><thead></thead><tbody></tbody></table></div>
         </article>
       </div>
 
       <details class="notes card" id="notes">
-        <summary>หมายเหตุเกี่ยวกับข้อมูล</summary>
+        <summary data-i18n="notesTitle"></summary>
         <ul>
-          <li>ข้อมูลจาก Google Sheet "Dashboard" แท็บ P&amp;L ซึ่งไม่มีหัวคอลัมน์เดือน จึงถือว่าคอลัมน์เรียงจาก ม.ค. 2025 ถึง มิ.ย. 2026</li>
-          <li>Prime Cost = ต้นทุนขาย + ค่าใช้จ่ายพนักงานทั้งหมด หารด้วยรายได้ เป้า 60–65% เป็นค่าอ้างอิงทั่วไปของร้านอาหาร ไม่ใช่เป้าของบริษัท</li>
-          <li>ค่าเสื่อมราคาเพิ่มจากราว $300 เป็น $5,307 ต่อเดือนตั้งแต่ ก.ค. 2025 ทำให้ค่าใช้จ่ายดำเนินงานช่วงหลังสูงขึ้น</li>
-          <li>Membership Fee ใน พ.ค. 2026 ติดลบ (−$3.45) ตามที่บันทึกในงบ</li>
+          <li data-i18n="note1"></li>
+          <li data-i18n="note2"></li>
+          <li data-i18n="note3"></li>
         </ul>
       </details>
     </section>
@@ -284,424 +138,15 @@ td.col-total { background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
     <section class="page" id="robot" hidden>
       <div class="card empty">
         <h2>Ren Robot</h2>
-        <p>หน้านี้เตรียมไว้สำหรับ P&amp;L ของธุรกิจหุ่นยนต์ เมื่อมีข้อมูลแล้วจะแสดงในรูปแบบเดียวกับ Rens Cafe &amp; Bistro</p>
+        <p data-i18n="robotEmpty"></p>
       </div>
     </section>
   </main>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
-<script>
-const LINES = [{"s":"Income","n":"Drink Sales","v":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,8704.52,7456.99,10088.94,8709.45,15411.76,14024.5]},{"s":"Income","n":"Food Sales","v":[89634.82,75574.37,112008.02,113866.55,133682.25,137814.23,133604.55,148147.56,113961.54,107106.11,105051.82,112201.77,103600.12,101520.92,115349.87,101156.14,138712.64,126843.63]},{"s":"COGS","n":"Alcohol","v":[527.16,332.69,635.34,477.25,434.22,990.7,390.62,668.07,265.24,350.05,2401.77,1085.83,1188.29,514.98,0.0,686.18,812.91,1778.74]},{"s":"COGS","n":"Bread & Bakery","v":[673.08,13.95,0.0,0.0,0.0,0.0,0.0,0.0,3.49,0.0,0.0,0.0,0.0,9.0,0.0,0.0,0.0,0.0]},{"s":"COGS","n":"Dairy & Eggs","v":[1549.04,820.36,1368.34,1291.79,1293.75,1149.81,1549.22,1626.46,1445.12,1120.44,1001.19,1290.57,798.64,650.11,720.51,540.0,613.49,790.69]},{"s":"COGS","n":"Drinks","v":[396.07,357.43,444.65,367.77,580.53,782.99,483.16,1138.12,940.27,508.13,704.2,595.34,539.41,317.3,797.75,623.4,1495.75,1600.47]},{"s":"COGS","n":"Dry & Canned","v":[6749.12,5083.86,6556.45,7717.32,6745.0,7447.27,7902.31,7476.56,6428.89,7194.46,4958.78,7491.51,5840.16,6029.84,6614.39,7318.86,7941.61,8093.65]},{"s":"COGS","n":"Food Container","v":[1025.82,739.16,874.83,606.67,1006.47,806.34,2576.98,805.91,841.93,996.65,778.59,729.43,130.72,647.12,88.53,329.21,55.22,981.7]},{"s":"COGS","n":"Meat","v":[7205.62,9125.64,7810.21,10619.92,10287.14,9316.53,10640.16,13765.6,11488.66,11353.53,7591.39,8690.57,11405.72,8896.4,10695.31,7276.54,12287.32,11819.3]},{"s":"COGS","n":"Others","v":[87.47,0.0,5.88,0.0,355.94,377.56,436.67,235.7,258.16,139.95,82.16,69.3,63.48,62.64,179.95,51.41,143.68,161.47]},{"s":"COGS","n":"Produce & Frozen","v":[5304.67,4812.21,6042.13,5314.02,7030.5,8757.95,6155.24,8434.86,6625.43,7327.74,6849.63,7554.26,7008.7,6848.27,8366.29,8260.38,10507.97,10905.33]},{"s":"COGS","n":"Seafood","v":[8358.9,5872.6,10590.81,11047.6,9334.55,8575.58,9304.42,11647.93,8244.11,7473.56,6598.39,6906.18,9068.5,6604.76,7717.8,5925.93,9986.31,9596.3]},{"s":"Operating","n":"Advertising","v":[1720.0,1750.0,1190.0,1530.0,1900.0,1870.0,2720.0,4820.0,3480.0,3762.09,3350.0,5580.0,9080.0,5920.0,5820.0,3009.0,6200.0,8710.0]},{"s":"Operating","n":"Bank charges","v":[105.5,90.54,107.12,134.2,142.98,151.97,99.18,127.69,127.33,77.5,60.04,51.84,66.43,68.59,128.7,78.55,145.0,94.19]},{"s":"Operating","n":"Cleaning Supplies","v":[328.23,465.83,667.14,718.36,659.41,732.11,498.05,748.13,1302.48,667.59,517.72,925.9,693.29,684.31,585.75,912.68,1008.52,949.33]},{"s":"Operating","n":"Customs & Import Duties","v":[0.0,0.0,0.0,0.0,0.0,0.0,949.55,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,11.45,0.0,31.36]},{"s":"Operating","n":"Decoration","v":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,49.19,0.0,0.0,0.0,0.0]},{"s":"Operating","n":"Depreciation","v":[59.92,59.92,59.92,105.86,105.86,307.02,5307.02,5307.02,5307.02,5307.02,5307.02,5307.02,5307.02,5307.02,5307.02,5307.02,5307.02,5307.02]},{"s":"Operating","n":"Freight and Delivery","v":[0.0,550.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,17.0,0.0,0.0,71.07,0.0,0.0]},{"s":"Operating","n":"Insurance","v":[379.38,379.38,379.38,379.38,481.18,400.46,302.15,302.15,302.15,302.15,302.15,302.15,200.35,200.35,200.35,200.35,200.35,200.4]},{"s":"Operating","n":"Interest expense","v":[1.41,0.06,0.0,0.0,0.0,0.0,0.9,0.0,0.0,0.0,0.0,2.33,0.0,0.0,0.0,0.0,0.0,0.0]},{"s":"Operating","n":"Janitorial Services","v":[505.95,505.95,505.95,533.19,584.58,589.29,689.16,599.19,1411.75,604.95,604.95,653.34,659.62,1359.62,653.34,672.02,1372.02,672.02]},{"s":"Operating","n":"Membership Fee","v":[9.99,9.99,9.99,9.99,9.99,9.99,9.99,19.98,19.98,19.98,19.98,19.98,19.98,19.98,9.99,9.99,-3.45,9.99]},{"s":"Operating","n":"Non-Refundable Bottle Deposit","v":[0.0,0.0,0.0,0.0,15.6,2.88,4.32,1.44,0.5,0.0,36.1,8.42,28.54,25.2,0.68,19.7,42.2,26.76]},{"s":"Operating","n":"Office expenses","v":[741.15,1210.01,708.43,990.96,733.01,327.54,280.22,909.73,331.1,453.47,296.27,344.54,312.3,332.65,356.27,549.36,1542.36,347.79]},{"s":"Operating","n":"Other Expenses","v":[500.0,500.0,500.0,500.0,500.0,500.0,500.0,500.0,500.0,1066.01,500.0,590.0,500.0,500.0,500.0,650.0,500.0,500.0]},{"s":"Operating","n":"Platform/Transaction Fees","v":[4876.39,4741.32,4697.73,3606.97,3988.21,3549.07,3073.81,3626.91,3860.31,3429.07,4718.27,6619.43,4858.31,4002.64,3867.81,2224.74,3039.93,3214.11]},{"s":"Operating","n":"Rent or lease payments","v":[8540.76,8540.76,8540.76,8540.76,8540.76,8702.07,8800.48,8800.48,8800.48,8800.48,8800.48,8800.48,9148.91,9148.91,9148.91,9148.91,9148.91,9034.51]},{"s":"Operating","n":"Repair and maintenance","v":[974.73,266.96,1214.16,1280.76,150.0,0.0,628.99,455.0,845.0,300.0,105.0,324.93,129.94,785.0,190.83,720.41,831.4,105.0]},{"s":"Operating","n":"Restaurant Supplies","v":[479.77,1021.68,1009.23,2704.68,1452.41,1267.21,893.36,2265.14,890.79,1743.5,824.62,1648.13,2634.32,2528.23,3279.74,2350.37,1592.61,3226.13]},{"s":"Operating","n":"Software Fee","v":[24.0,28.96,64.0,64.0,139.82,192.24,192.24,263.47,318.24,318.24,322.15,328.89,398.3,389.07,386.97,418.33,416.77,461.94]},{"s":"Operating","n":"Stationery and printing","v":[63.24,23.16,407.73,89.88,0.0,0.0,0.0,0.0,0.0,73.18,263.22,119.84,203.35,149.8,0.0,281.26,0.0,470.8]},{"s":"Operating","n":"Utilities","v":[2778.95,2483.52,2063.41,2087.05,1682.37,1920.19,2173.79,2260.07,2341.04,2165.52,2392.01,2650.09,2499.58,2581.09,2331.3,2275.75,2185.78,2320.56]},{"s":"Operating","n":"WorkSafeBC Premiums","v":[331.96,331.96,331.96,303.52,303.52,303.52,408.42,408.42,408.42,353.68,353.68,353.68,243.35,243.35,243.35,179.48,179.48,179.48]},{"s":"Payroll","n":"Employee Bonus","v":[611.54,611.54,611.54,2377.89,2377.89,3273.68,2010.91,1905.72,1276.09,0.0,0.0,5700.0,0.0,0.0,878.08,252.72,346.78,0.0]},{"s":"Payroll","n":"Employee Commission","v":[280.0,310.0,755.0,780.0,390.0,25.0,135.0,235.0,190.0,140.0,365.0,550.0,90.0,110.0,390.0,55.0,165.0,225.0]},{"s":"Payroll","n":"Employer CPP","v":[2138.57,1532.52,2713.71,1900.77,1928.9,2045.7,2138.15,3587.62,2218.7,2425.09,1845.6,742.67,2250.86,1670.53,2543.59,1790.25,1492.65,1555.95]},{"s":"Payroll","n":"Employer EI","v":[908.7,688.63,1189.97,826.32,833.91,898.81,939.43,1571.58,981.39,932.2,732.68,780.85,963.01,739.0,1118.89,781.88,660.79,691.98]},{"s":"Payroll","n":"Vacation Pay","v":[1061.71,1061.71,1143.34,1061.71,1061.71,1061.71,1338.73,2377.15,1061.71,1704.13,1061.71,5327.66,1323.3,1410.38,1452.66,1755.37,1258.08,1750.55]},{"s":"Payroll","n":"Wages","v":[36186.59,34269.13,37967.5,40490.96,41218.82,44272.88,45975.18,48861.49,47653.4,45297.61,43024.67,40405.82,37064.52,38072.52,37808.58,38910.14,37122.06,38296.7]}];
-
-const MONTHS = d3.range(18).map((i) => { const y = 2025 + Math.floor(i / 12); const m = (i % 12) + 1; return `${y}-${String(m).padStart(2, '0')}`; });
-const TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-const mLabel = (m) => TH[+m.slice(5) - 1] + ' ' + m.slice(0, 4);
-const mShort = (m) => TH[+m.slice(5) - 1];
-const mTick = (m) => TH[+m.slice(5) - 1] + (m.endsWith('-01') ? " '" + m.slice(2, 4) : '');
-const TARGET = [60, 65];
-const money = (v) => (v < 0 ? '−$' : '$') + d3.format(',.0f')(Math.abs(v));
-const moneyK = (v) => (v < 0 ? '−$' : '$') + d3.format(',.1f')(Math.abs(v) / 1000) + 'K';
-const pct = (v) => d3.format('.1f')(v) + '%';
-const signPct = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + d3.format('.1f')(Math.abs(v)) + '%';
-
-/* ---------- monthly summary ---------- */
-const S = MONTHS.map((m, i) => {
-  const sum = (s) => d3.sum(LINES.filter((l) => l.s === s), (l) => l.v[i]);
-  const food = LINES.find((l) => l.n === 'Food Sales').v[i];
-  const drink = LINES.find((l) => l.n === 'Drink Sales').v[i];
-  const income = sum('Income'), cogs = sum('COGS'), opex = sum('Operating'), payroll = sum('Payroll');
-  const gross = income - cogs, profit = gross - opex - payroll;
-  return { m, i, year: m.slice(0, 4), food, drink, income, cogs, opex, payroll, gross, profit,
-    cogsP: cogs / income * 100, payP: payroll / income * 100, opexP: opex / income * 100, profitP: profit / income * 100,
-    grossP: gross / income * 100, primeP: (cogs + payroll) / income * 100 };
-});
-const total = (rows) => {
-  const t = { income: 0, food: 0, drink: 0, cogs: 0, opex: 0, payroll: 0, gross: 0, profit: 0 };
-  rows.forEach((r) => Object.keys(t).forEach((k) => { t[k] += r[k]; }));
-  t.grossP = t.gross / t.income * 100; t.profitP = t.profit / t.income * 100; t.primeP = (t.cogs + t.payroll) / t.income * 100; t.drinkP = t.drink / t.income * 100;
-  return t;
-};
-
-const state = { year: '2026', month: '2026-06' };
-const yearRows = () => S.filter((r) => r.year === state.year);
-
-/* ---------- shared chart helpers ---------- */
-function frame(id, h) {
-  const el = document.getElementById(id);
-  el.replaceChildren();
-  const w = Math.max(280, el.clientWidth);
-  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${w} ${h}`).attr('height', h).attr('role', 'img');
-  const tip = document.createElement('div');
-  tip.className = 'tip'; tip.hidden = true; el.appendChild(tip);
-  const show = (ev, title, rows) => {
-    const h = document.createElement('div'); h.className = 'tip-h'; h.textContent = title;
-    const kids = [h, ...rows.map(([color, label, value]) => {
-      const r = document.createElement('div'); r.className = 'tip-row';
-      if (color) { const s = document.createElement('span'); s.className = 'sw'; s.style.background = color; r.appendChild(s); }
-      const l = document.createElement('span'); l.textContent = label; r.appendChild(l);
-      const b = document.createElement('b'); b.textContent = value; r.appendChild(b);
-      return r;
-    })];
-    tip.replaceChildren(...kids); tip.hidden = false;
-    const box = el.getBoundingClientRect();
-    let x = ev.clientX - box.left + 14, y = ev.clientY - box.top + 14;
-    if (x + tip.offsetWidth > box.width) x = Math.max(0, ev.clientX - box.left - tip.offsetWidth - 14);
-    if (y + tip.offsetHeight > box.height) y = Math.max(0, ev.clientY - box.top - tip.offsetHeight - 10);
-    tip.style.left = x + 'px'; tip.style.top = y + 'px';
-  };
-  const hide = () => { tip.hidden = true; };
-  return { el, svg, w, show, hide };
-}
-function yAxis(svg, y, x0, x1, fmt, ticks = 5) {
-  svg.append('g').attr('transform', `translate(${x0},0)`)
-    .call(d3.axisLeft(y).ticks(ticks).tickSize(-(x1 - x0)).tickPadding(8).tickFormat(fmt))
-    .call((g) => g.select('.domain').remove());
-}
-function xAxis(svg, x, yPos, fmt, every = 1) {
-  svg.append('g').attr('transform', `translate(0,${yPos})`)
-    .call(d3.axisBottom(x).tickSize(0).tickPadding(8).tickFormat((d, i) => (i % every === 0 ? fmt(d) : '')))
-    .call((g) => g.select('.domain').remove());
-}
-const every = (w, n) => (w / n < 34 ? 2 : 1);
-const dim = (r) => (r.year === state.year ? 1 : 0.32);
-// rounded top bar path, square at baseline
-function barPath(x, yTop, w, yBase, rad = 4) {
-  const h = yBase - yTop; if (h <= 0) return '';
-  const r = Math.min(rad, w / 2, h);
-  return `M${x},${yBase}V${yTop + r}Q${x},${yTop} ${x + r},${yTop}H${x + w - r}Q${x + w},${yTop} ${x + w},${yTop + r}V${yBase}Z`;
-}
-function barPathDown(x, yTop, w, yBottom, rad = 4) {
-  const h = yBottom - yTop; if (h <= 0) return '';
-  const r = Math.min(rad, w / 2, h);
-  return `M${x},${yTop}V${yBottom - r}Q${x},${yBottom} ${x + r},${yBottom}H${x + w - r}Q${x + w},${yBottom} ${x + w},${yBottom - r}V${yTop}Z`;
-}
-
-/* ---------- header, KPIs ---------- */
-function drawHeader() {
-  const rows = yearRows(), t = total(rows);
-  const months = rows.length;
-  const take = document.getElementById('takeaway');
-  take.replaceChildren();
-  const add = (txt, bold) => { const n = bold ? document.createElement('b') : document.createTextNode(txt); if (bold) n.textContent = txt; take.appendChild(n); };
-  if (state.year === '2026') {
-    const ly = total(S.filter((r) => r.year === '2025').slice(0, months));
-    add(`ครึ่งปีแรก 2026 รายได้ `); add(money(t.income), true);
-    add(` ${t.income >= ly.income ? 'เพิ่มขึ้น' : 'ลดลง'} `); add(signPct((t.income / ly.income - 1) * 100), true);
-    add(` จากช่วงเดียวกันปีก่อน กำไรสุทธิ `); add(money(t.profit), true);
-    add(` (${pct(t.profitP)} ของรายได้) เทียบกับ `); add(money(ly.profit), true);
-    add(` ในครึ่งปีแรก 2025 และเครื่องดื่มทำรายได้ `); add(pct(t.drinkP), true); add(` ของยอดขาย`);
-  } else {
-    const loss = rows.filter((r) => r.profit < 0).length;
-    const best = rows.reduce((a, b) => (b.profit > a.profit ? b : a));
-    add(`ปี 2025 รายได้รวม `); add(money(t.income), true); add(` กำไรสุทธิ `); add(money(t.profit), true);
-    add(` (${pct(t.profitP)}) มี `); add(`${loss} จาก ${months} เดือน`, true); add(` ที่ขาดทุน เดือนที่ดีที่สุดคือ `); add(mLabel(best.m), true);
-    add(` ซึ่งมีกำไร `); add(money(best.profit), true);
-  }
-
-  const prev = state.year === '2026' ? total(S.filter((r) => r.year === '2025').slice(0, months)) : null;
-  const cmp = state.year === '2026' ? 'เทียบ ม.ค.–มิ.ย. 2025' : '';
-  const tiles = [
-    { label: state.year === '2026' ? 'รายได้รวม (ม.ค.–มิ.ย.)' : 'รายได้รวมทั้งปี', value: money(t.income),
-      d: prev && { txt: signPct((t.income / prev.income - 1) * 100), good: t.income >= prev.income } },
-    { label: 'อัตรากำไรขั้นต้น', value: pct(t.grossP),
-      d: prev && { txt: (t.grossP >= prev.grossP ? '+' : '−') + d3.format('.1f')(Math.abs(t.grossP - prev.grossP)) + ' จุด', good: t.grossP >= prev.grossP } },
-    { label: 'กำไร (ขาดทุน) สุทธิ', value: money(t.profit), bad: t.profit < 0,
-      d: prev && { txt: (t.profit >= prev.profit ? '+' : '−') + money(Math.abs(t.profit - prev.profit)).replace('−', ''), good: t.profit >= prev.profit } },
-    { label: 'Prime Cost (เป้า 60–65%)', value: pct(t.primeP),
-      d: prev && { txt: (t.primeP >= prev.primeP ? '+' : '−') + d3.format('.1f')(Math.abs(t.primeP - prev.primeP)) + ' จุด', good: t.primeP <= prev.primeP } },
-    { label: 'สัดส่วนยอดขายเครื่องดื่ม', value: state.year === '2026' ? pct(t.drinkP) : '—',
-      note: state.year === '2026' ? `${money(t.drink)} จากยอดขายทั้งหมด` : 'เริ่มแยกบันทึกในปี 2026' }
-  ];
-  const wrap = document.getElementById('kpis');
-  wrap.replaceChildren(...tiles.map((k) => {
-    const c = document.createElement('div'); c.className = 'card';
-    const l = document.createElement('p'); l.className = 'kpi-label'; l.textContent = k.label;
-    const v = document.createElement('p'); v.className = 'kpi-value'; v.textContent = k.value; if (k.bad) v.style.color = 'var(--bad)';
-    const d = document.createElement('p'); d.className = 'kpi-delta';
-    if (k.d) {
-      const s = document.createElement('span'); s.className = k.d.good ? 'up' : 'down'; s.textContent = (k.d.good ? '▲ ' : '▼ ') + k.d.txt;
-      d.append(s, document.createTextNode(' ' + cmp));
-    } else d.textContent = k.note || 'ไม่มีข้อมูลปีก่อนให้เทียบ';
-    c.append(l, v, d); return c;
-  }));
-}
-
-/* ---------- charts ---------- */
-function drawRevenue() {
-  const H = 280, M = { t: 16, r: 8, b: 28, l: 48 };
-  const { svg, w, show, hide } = frame('c-revenue', H);
-  svg.attr('aria-label', 'แท่งซ้อนรายได้รายเดือน อาหารและเครื่องดื่ม ม.ค. 2025 ถึง มิ.ย. 2026');
-  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.28);
-  const y = d3.scaleLinear().domain([0, d3.max(S, (r) => r.income) * 1.08]).nice().range([H - M.b, M.t]);
-  yAxis(svg, y, M.l, w - M.r, (v) => '$' + d3.format('~s')(v));
-  xAxis(svg, x, H - M.b, mTick, every(w, 18));
-  const g = svg.append('g');
-  S.forEach((r) => {
-    const gx = x(r.m), bw = x.bandwidth();
-    const yFood = y(r.food);
-    g.append('path').attr('d', r.drink > 0 ? `M${gx},${y(0)}V${yFood}H${gx + bw}V${y(0)}Z` : barPath(gx, yFood, bw, y(0)))
-      .style('fill', 'var(--s1)').style('opacity', dim(r));
-    if (r.drink > 0) g.append('path').attr('d', barPath(gx, y(r.income), bw, yFood - 2)).style('fill', 'var(--s2)').style('opacity', dim(r));
-  });
-  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  const max = S.reduce((a, b) => (b.income > a.income ? b : a));
-  svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(max.m) + x.bandwidth() / 2).attr('y', y(max.income) - 6).text(moneyK(max.income));
-  svg.append('g').selectAll('rect').data(S).join('rect').attr('x', (r) => x(r.m) - x.step() * x.paddingInner() / 2).attr('width', x.step())
-    .attr('y', M.t).attr('height', H - M.t - M.b).style('fill', 'transparent')
-    .on('pointerenter pointermove', (ev, r) => show(ev, mLabel(r.m), [
-      ['var(--s1)', 'อาหาร', money(r.food)], ...(r.drink ? [['var(--s2)', 'เครื่องดื่ม', money(r.drink) + ' (' + pct(r.drink / r.income * 100) + ')']] : []),
-      [null, 'รวม', money(r.income)]]))
-    .on('pointerleave', hide);
-}
-
-function drawYoY() {
-  const H = 280, M = { t: 26, r: 8, b: 28, l: 48 };
-  const { svg, w, show, hide } = frame('c-yoy', H);
-  const cur = S.filter((r) => r.year === '2026');
-  const pairs = cur.map((r) => ({ m: mShort(r.m), a: S[r.i - 12], b: r }));
-  svg.attr('aria-label', 'รายได้ ม.ค.–มิ.ย. 2026 เทียบ 2025');
-  const x = d3.scaleBand().domain(pairs.map((p) => p.m)).range([M.l, w - M.r]).padding(0.3);
-  const xi = d3.scaleBand().domain(['a', 'b']).range([0, x.bandwidth()]).padding(0.08);
-  const y = d3.scaleLinear().domain([0, d3.max(pairs, (p) => Math.max(p.a.income, p.b.income)) * 1.12]).nice().range([H - M.b, M.t]);
-  yAxis(svg, y, M.l, w - M.r, (v) => '$' + d3.format('~s')(v));
-  xAxis(svg, x, H - M.b, (d) => d);
-  pairs.forEach((p) => {
-    svg.append('path').attr('d', barPath(x(p.m) + xi('a'), y(p.a.income), xi.bandwidth(), y(0))).style('fill', 'var(--prev)');
-    svg.append('path').attr('d', barPath(x(p.m) + xi('b'), y(p.b.income), xi.bandwidth(), y(0))).style('fill', 'var(--s1)');
-    const g = (p.b.income / p.a.income - 1) * 100;
-    svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(p.m) + x.bandwidth() / 2)
-      .attr('y', y(Math.max(p.a.income, p.b.income)) - 7).style('fill', g >= 0 ? 'var(--good)' : 'var(--bad)').text(signPct(g));
-  });
-  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  svg.append('g').selectAll('rect').data(pairs).join('rect').attr('x', (p) => x(p.m)).attr('width', x.bandwidth()).attr('y', M.t).attr('height', H - M.t - M.b)
-    .style('fill', 'transparent')
-    .on('pointerenter pointermove', (ev, p) => show(ev, p.m, [['var(--prev)', '2025', money(p.a.income)], ['var(--s1)', '2026', money(p.b.income)],
-      [null, 'เปลี่ยนแปลง', signPct((p.b.income / p.a.income - 1) * 100)]]))
-    .on('pointerleave', hide);
-}
-
-function drawProfit() {
-  const H = 260, M = { t: 22, r: 8, b: 28, l: 52 };
-  const { svg, w, show, hide } = frame('c-profit', H);
-  svg.attr('aria-label', 'กำไรสุทธิรายเดือน ม.ค. 2025 ถึง มิ.ย. 2026');
-  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.3);
-  const ext = d3.extent(S, (r) => r.profit);
-  const y = d3.scaleLinear().domain([ext[0] * 1.2, ext[1] * 1.15]).nice().range([H - M.b, M.t]);
-  yAxis(svg, y, M.l, w - M.r, (v) => (v < 0 ? '−$' : '$') + d3.format('~s')(Math.abs(v)));
-  S.forEach((r) => {
-    const d = r.profit >= 0 ? barPath(x(r.m), y(r.profit), x.bandwidth(), y(0)) : barPathDown(x(r.m), y(0), x.bandwidth(), y(r.profit));
-    svg.append('path').attr('d', d).style('fill', r.profit >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)').style('opacity', dim(r));
-  });
-  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  const vis = yearRows();
-  const best = vis.reduce((a, b) => (b.profit > a.profit ? b : a)), worst = vis.reduce((a, b) => (b.profit < a.profit ? b : a));
-  [best, worst].forEach((r) => {
-    svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(r.m) + x.bandwidth() / 2)
-      .attr('y', r.profit >= 0 ? y(r.profit) - 6 : y(r.profit) + 15).text(moneyK(r.profit));
-  });
-  svg.append('g').attr('transform', `translate(0,${H - M.b})`)
-    .call(d3.axisBottom(x).tickSize(0).tickPadding(8).tickFormat((d, i) => (i % every(w, 18) === 0 ? mTick(d) : ''))).call((g) => g.select('.domain').remove());
-  svg.append('g').selectAll('rect').data(S).join('rect').attr('x', (r) => x(r.m) - x.step() * x.paddingInner() / 2).attr('width', x.step())
-    .attr('y', M.t).attr('height', H - M.t - M.b).style('fill', 'transparent')
-    .on('pointerenter pointermove', (ev, r) => show(ev, mLabel(r.m), [[r.profit >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)', r.profit >= 0 ? 'กำไรสุทธิ' : 'ขาดทุนสุทธิ', money(r.profit)],
-      [null, 'อัตรากำไรสุทธิ', pct(r.profitP)], [null, 'รายได้', money(r.income)]]))
-    .on('pointerleave', hide);
-}
-
-function drawStructure() {
-  const H = 280, M = { t: 14, r: 8, b: 28, l: 40 };
-  const { svg, w, show, hide } = frame('c-structure', H);
-  svg.attr('aria-label', 'สัดส่วนต้นทุนต่อรายได้รายเดือน');
-  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.24);
-  const maxT = d3.max(S, (r) => r.cogsP + r.payP + r.opexP);
-  const y = d3.scaleLinear().domain([0, Math.max(105, maxT + 3)]).range([H - M.b, M.t]);
-  yAxis(svg, y, M.l, w - M.r, (v) => v, 5);
-  xAxis(svg, x, H - M.b, mTick, every(w, 18));
-  S.forEach((r) => {
-    let acc = 0;
-    const segs = [['var(--s1)', r.cogsP], ['var(--s2)', r.payP], ['var(--s3)', r.opexP]];
-    if (r.profitP > 0) segs.push(['var(--good-fill)', r.profitP]);
-    segs.forEach(([c, v], k) => {
-      const y0 = y(acc), y1 = y(acc + v);
-      const top = k === segs.length - 1;
-      svg.append('path').attr('d', top ? barPath(x(r.m), y1, x.bandwidth(), y0 - (k ? 2 : 0)) : `M${x(r.m)},${y0 - (k ? 2 : 0)}V${y1}H${x(r.m) + x.bandwidth()}V${y0 - (k ? 2 : 0)}Z`)
-        .style('fill', c).style('opacity', dim(r));
-      acc += v;
-    });
-  });
-  svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(100)).attr('y2', y(100)).style('stroke', 'var(--ink)').attr('stroke-width', 1.25).attr('stroke-dasharray', '4 3');
-  svg.append('text').attr('class', 'lbl').attr('x', w - M.r).attr('y', y(100) - 5).attr('text-anchor', 'end').style('fill', 'var(--ink)').text('= รายได้ 100');
-  svg.append('g').selectAll('rect').data(S).join('rect').attr('x', (r) => x(r.m) - x.step() * x.paddingInner() / 2).attr('width', x.step())
-    .attr('y', M.t).attr('height', H - M.t - M.b).style('fill', 'transparent')
-    .on('pointerenter pointermove', (ev, r) => show(ev, mLabel(r.m) + ' · จากรายได้ $100', [
-      ['var(--s1)', 'ต้นทุนขาย', '$' + d3.format('.1f')(r.cogsP)], ['var(--s2)', 'ค่าแรง', '$' + d3.format('.1f')(r.payP)],
-      ['var(--s3)', 'ค่าใช้จ่ายดำเนินงาน', '$' + d3.format('.1f')(r.opexP)],
-      [r.profitP >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)', r.profitP >= 0 ? 'กำไร' : 'ขาดทุน', '$' + d3.format('.1f')(Math.abs(r.profitP))]]))
-    .on('pointerleave', hide);
-}
-
-function drawPrime() {
-  const H = 280, M = { t: 22, r: 12, b: 28, l: 40 };
-  const { svg, w, show, hide } = frame('c-prime', H);
-  svg.attr('aria-label', 'Prime cost รายเดือนเทียบเป้าหมาย 60 ถึง 65 เปอร์เซ็นต์');
-  const x = d3.scalePoint().domain(MONTHS).range([M.l + 6, w - M.r - 6]);
-  const y = d3.scaleLinear().domain([50, Math.max(90, d3.max(S, (r) => r.primeP) + 3)]).nice().range([H - M.b, M.t]);
-  yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
-  xAxis(svg, x, H - M.b, mTick, every(w, 18) * (w < 420 ? 2 : 1));
-  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', y(TARGET[1])).attr('height', y(TARGET[0]) - y(TARGET[1])).style('fill', 'var(--band)');
-  svg.append('path').datum(S).attr('d', d3.line().x((r) => x(r.m)).y((r) => y(r.primeP))).style('fill', 'none').style('stroke', 'var(--s1)').attr('stroke-width', 2);
-  svg.append('g').selectAll('circle').data(S).join('circle').attr('cx', (r) => x(r.m)).attr('cy', (r) => y(r.primeP)).attr('r', 4)
-    .style('fill', 'var(--s1)').style('stroke', 'var(--surface)').attr('stroke-width', 2).style('opacity', dim);
-  const last = S[S.length - 1], worst = S.reduce((a, b) => (b.primeP > a.primeP ? b : a));
-  [worst, last].forEach((r) => svg.append('text').attr('class', 'val').attr('text-anchor', r === last ? 'end' : 'middle').attr('x', x(r.m) + (r === last ? 4 : 0)).attr('y', y(r.primeP) - 10).text(pct(r.primeP)));
-  const cross = svg.append('line').attr('y1', M.t).attr('y2', H - M.b).style('stroke', 'var(--axis)').style('visibility', 'hidden');
-  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', M.t).attr('height', H - M.t - M.b).style('fill', 'transparent')
-    .on('pointerenter pointermove', (ev) => {
-      const [px] = d3.pointer(ev);
-      const r = S.reduce((a, b) => (Math.abs(x(b.m) - px) < Math.abs(x(a.m) - px) ? b : a));
-      cross.attr('x1', x(r.m)).attr('x2', x(r.m)).style('visibility', 'visible');
-      show(ev, mLabel(r.m), [['var(--s1)', 'Prime cost', pct(r.primeP)], [null, 'ต้นทุนขาย', pct(r.cogsP)], [null, 'ค่าแรง', pct(r.payP)]]);
-    })
-    .on('pointerleave', () => { cross.style('visibility', 'hidden'); hide(); });
-}
-
-function drawWaterfall() {
-  const r = S.find((s) => s.m === state.month);
-  const H = 290, M = { t: 22, r: 6, b: 44, l: 52 };
-  const { svg, w, show, hide } = frame('c-waterfall', H);
-  svg.attr('aria-label', `Waterfall ${mLabel(r.m)}: รายได้ ${money(r.income)} กำไรสุทธิ ${money(r.profit)}`);
-  const steps = [
-    { l: ['รายได้'], v: r.income, t: 'total' }, { l: ['ต้นทุนขาย'], v: -r.cogs, t: 'neg' }, { l: ['กำไร', 'ขั้นต้น'], v: r.gross, t: 'total' },
-    { l: ['ค่าใช้จ่าย', 'ดำเนินงาน'], v: -r.opex, t: 'neg' }, { l: ['ค่าแรง'], v: -r.payroll, t: 'neg' }, { l: ['กำไร', 'สุทธิ'], v: r.profit, t: 'end' }];
-  let run = 0;
-  steps.forEach((s) => { if (s.t === 'neg') { s.y0 = run; s.y1 = run + s.v; run += s.v; } else { s.y0 = 0; s.y1 = s.v; run = s.v; } });
-  const x = d3.scaleBand().domain(d3.range(steps.length)).range([M.l, w - M.r]).padding(0.26);
-  const y = d3.scaleLinear().domain([Math.min(0, r.profit) * 1.3, r.income * 1.1]).nice().range([H - M.b, M.t]);
-  yAxis(svg, y, M.l, w - M.r, (v) => (v < 0 ? '−$' : '$') + d3.format('~s')(Math.abs(v)));
-  steps.forEach((s, i) => {
-    const top = y(Math.max(s.y0, s.y1)), bot = y(Math.min(s.y0, s.y1));
-    const fill = s.t === 'neg' ? 'var(--bad-fill)' : s.t === 'end' ? (s.v < 0 ? 'var(--bad-fill)' : 'var(--good-fill)') : 'var(--s1)';
-    svg.append('rect').attr('x', x(i)).attr('width', x.bandwidth()).attr('y', top).attr('height', Math.max(1.5, bot - top)).attr('rx', 3)
-      .style('fill', fill).style('fill-opacity', s.t === 'neg' ? 0.55 : 1)
-      .on('pointerenter pointermove', (ev) => show(ev, s.l.join(''), [[null, 'จำนวน', money(s.v)], [null, 'เทียบรายได้', pct(s.v / r.income * 100)]]))
-      .on('pointerleave', hide);
-    if (i < steps.length - 1 && steps[i + 1].t === 'neg') svg.append('line').attr('x1', x(i) + x.bandwidth()).attr('x2', x(i + 1))
-      .attr('y1', y(s.y1)).attr('y2', y(s.y1)).style('stroke', 'var(--axis)').attr('stroke-dasharray', '3 3');
-    svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(i) + x.bandwidth() / 2)
-      .attr('y', s.t === 'end' && s.v < 0 ? bot + 14 : top - 6).text(moneyK(s.v));
-    const t = svg.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', H - M.b + 18);
-    s.l.forEach((p, j) => t.append('tspan').attr('x', x(i) + x.bandwidth() / 2).attr('dy', j ? 14 : 0).text(p));
-  });
-  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-}
-
-function drawOpex() {
-  const rows = yearRows(), idx = rows.map((r) => r.i), inc = d3.sum(rows, (r) => r.income);
-  document.getElementById('opex-sub').textContent = state.year === '2026' ? 'ยอดรวม ม.ค.–มิ.ย. 2026 · % ของรายได้' : 'ยอดรวมทั้งปี 2025 · % ของรายได้';
-  const items = LINES.filter((l) => l.s === 'Operating').map((l) => ({ n: l.n, v: d3.sum(idx, (i) => l.v[i]) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v);
-  const top = items.slice(0, 8), rest = items.slice(8);
-  if (rest.length) top.push({ n: `อื่นๆ (${rest.length} รายการ)`, v: d3.sum(rest, (o) => o.v), other: true });
-  const rowH = 32, H = top.length * rowH + 4;
-  const { svg, w, show, hide } = frame('c-opex', H);
-  svg.attr('aria-label', 'ค่าใช้จ่ายดำเนินงานสูงสุด');
-  const x = d3.scaleLinear().domain([0, top[0].v]).range([0, w * 0.6]);
-  top.forEach((o, i) => {
-    const g = svg.append('g').attr('transform', `translate(0,${i * rowH})`);
-    g.append('text').attr('class', 'lbl').attr('y', 11).style('fill', 'var(--ink)').text(o.n);
-    g.append('rect').attr('y', 16).attr('height', 10).attr('rx', 3).attr('width', Math.max(3, x(o.v))).style('fill', o.other ? 'var(--prev)' : 'var(--s3)')
-      .on('pointerenter pointermove', (ev) => show(ev, o.n, [[null, 'ยอดรวม', money(o.v)], [null, 'ต่อเดือนเฉลี่ย', money(o.v / rows.length)], [null, 'เทียบรายได้', pct(o.v / inc * 100)]]))
-      .on('pointerleave', hide);
-    g.append('text').attr('class', 'lbl').attr('x', Math.max(3, x(o.v)) + 8).attr('y', 25).style('fill', 'var(--ink)').text(`${money(o.v)} · ${pct(o.v / inc * 100)}`);
-  });
-}
-
-function drawHeat() {
-  const rows = yearRows();
-  const cats = LINES.filter((l) => l.s === 'COGS').map((l) => ({ n: l.n, v: l.v, t: d3.sum(rows, (r) => l.v[r.i]) })).filter((c) => c.t > 0).sort((a, b) => b.t - a.t);
-  const el = document.getElementById('c-heat');
-  const labelW = 124, minCell = 52;
-  const avail = el.parentElement.clientWidth;
-  const w = Math.max(avail, labelW + rows.length * minCell);
-  el.style.width = w + 'px';
-  const rowH = 30, H = 26 + cats.length * rowH;
-  const { svg, show, hide } = frame('c-heat', H);
-  svg.attr('aria-label', 'Heatmap ต้นทุนวัตถุดิบแยกหมวดเป็นเปอร์เซ็นต์ของรายได้');
-  const x = d3.scaleBand().domain(rows.map((r) => r.m)).range([labelW, w]).padding(0.05);
-  const y = d3.scaleBand().domain(cats.map((c) => c.n)).range([26, H]).padding(0.08);
-  const cells = []; cats.forEach((c) => rows.forEach((r) => cells.push({ c, r, a: c.v[r.i], p: c.v[r.i] / r.income * 100 })));
-  const maxP = d3.max(cells, (d) => d.p);
-  const op = (p) => (p ? 0.1 + 0.85 * (p / maxP) : 0.04);
-  svg.append('g').selectAll('text').data(rows).join('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('x', (r) => x(r.m) + x.bandwidth() / 2).attr('y', 14).text((r) => mShort(r.m));
-  svg.append('g').selectAll('text').data(cats).join('text').attr('class', 'lbl').attr('x', labelW - 10).attr('text-anchor', 'end')
-    .attr('y', (c) => y(c.n) + y.bandwidth() / 2 + 4).style('fill', 'var(--ink)').text((c) => c.n);
-  svg.append('g').selectAll('rect').data(cells).join('rect').attr('x', (d) => x(d.r.m)).attr('y', (d) => y(d.c.n)).attr('width', x.bandwidth()).attr('height', y.bandwidth()).attr('rx', 4)
-    .style('fill', 'var(--s1)').style('fill-opacity', (d) => op(d.p))
-    .on('pointerenter pointermove', (ev, d) => show(ev, `${d.c.n} · ${mLabel(d.r.m)}`, [[null, 'ยอดเงิน', money(d.a)], [null, 'เทียบรายได้', pct(d.p)]]))
-    .on('pointerleave', hide);
-  svg.append('g').selectAll('text').data(cells).join('text').attr('class', 'lbl').attr('text-anchor', 'middle').style('pointer-events', 'none')
-    .attr('x', (d) => x(d.r.m) + x.bandwidth() / 2).attr('y', (d) => y(d.c.n) + y.bandwidth() / 2 + 4)
-    .style('fill', (d) => (op(d.p) > 0.55 ? 'var(--on-fill)' : 'var(--ink)')).style('font-weight', (d) => (op(d.p) > 0.55 ? 600 : 400))
-    .text((d) => (d.a ? d3.format('.1f')(d.p) : '–'));
-}
-
-function drawTable() {
-  const rows = yearRows();
-  const thead = document.querySelector('#pnl thead'), tbody = document.querySelector('#pnl tbody');
-  const hr = document.createElement('tr');
-  ['รายการ', ...rows.map((r) => mShort(r.m)), state.year === '2026' ? 'รวม ม.ค.–มิ.ย.' : 'รวมทั้งปี', '% รายได้'].forEach((t, i, arr) => {
-    const th = document.createElement('th'); th.textContent = t; if (i >= arr.length - 2) th.className = 'col-total'; hr.appendChild(th);
-  });
-  thead.replaceChildren(hr);
-  const inc = d3.sum(rows, (r) => r.income);
-  const out = [];
-  const line = (label, vals, cls) => {
-    const tr = document.createElement('tr'); tr.className = cls;
-    const c0 = document.createElement('td'); c0.textContent = label; tr.appendChild(c0);
-    vals.forEach((v) => { const td = document.createElement('td'); td.textContent = money(v); if (v < 0) td.className = 'neg'; tr.appendChild(td); });
-    const t = d3.sum(vals);
-    const tt = document.createElement('td'); tt.textContent = money(t); tt.className = 'col-total' + (t < 0 ? ' neg' : ''); tr.appendChild(tt);
-    const tp = document.createElement('td'); tp.textContent = pct(t / inc * 100); tp.className = 'col-total' + (t < 0 ? ' neg' : ''); tr.appendChild(tp);
-    out.push(tr);
-  };
-  const sec = (label) => { const tr = document.createElement('tr'); tr.className = 'sec'; const td = document.createElement('td'); td.textContent = label; td.colSpan = rows.length + 3; tr.appendChild(td); out.push(tr); };
-  const of = (k) => rows.map((r) => r[k]);
-  const items = (s) => LINES.filter((l) => l.s === s).forEach((l) => { const v = rows.map((r) => l.v[r.i]); if (v.some((x) => x)) line(l.n, v, 'item'); });
-  sec('รายได้ (INCOME)'); items('Income'); line('Total Income', of('income'), 'total');
-  sec('ต้นทุนขาย (COST OF GOODS SOLD)'); items('COGS'); line('Total Cost of Goods Sold', of('cogs'), 'total');
-  line('Gross Profit', of('gross'), 'key');
-  sec('ค่าใช้จ่ายดำเนินงาน (OPERATING EXPENSES)'); items('Operating'); line('Total Operating Expenses', of('opex'), 'total');
-  sec('ค่าใช้จ่ายพนักงาน (PAYROLL EXPENSES)'); items('Payroll'); line('Total Payroll Expenses', of('payroll'), 'total');
-  line('Total Expenses', rows.map((r) => r.opex + r.payroll), 'total');
-  line('Profit', of('profit'), 'key');
-  tbody.replaceChildren(...out);
-}
-
-function fillMonths() {
-  const sel = document.getElementById('wf-month');
-  sel.replaceChildren(...yearRows().map((r) => new Option(mLabel(r.m), r.m)));
-  if (!yearRows().some((r) => r.m === state.month)) state.month = yearRows()[yearRows().length - 1].m;
-  sel.value = state.month;
-}
-
-function render() {
-  drawHeader(); fillMonths();
-  drawRevenue(); drawYoY(); drawProfit(); drawStructure(); drawPrime(); drawWaterfall(); drawOpex(); drawHeat(); drawTable();
-}
-
-document.querySelectorAll('#year-switch button').forEach((b) => b.addEventListener('click', () => {
-  state.year = b.dataset.year;
-  document.querySelectorAll('#year-switch button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-  state.month = yearRows()[yearRows().length - 1].m;
-  render();
-}));
-document.getElementById('wf-month').addEventListener('change', (e) => { state.month = e.target.value; drawWaterfall(); });
-document.querySelectorAll('.nav button').forEach((b) => b.addEventListener('click', () => {
-  document.querySelectorAll('.nav button').forEach((o) => (o === b ? o.setAttribute('aria-current', 'page') : o.removeAttribute('aria-current')));
-  document.querySelectorAll('.page').forEach((p) => { p.hidden = p.id !== b.dataset.page; });
-  if (b.dataset.page === 'cafe') render();
-}));
-let lastW = 0;
-new ResizeObserver(() => { const w = document.querySelector('.main').clientWidth; if (Math.abs(w - lastW) > 4) { lastW = w; if (!document.getElementById('cafe').hidden) render(); } })
-  .observe(document.querySelector('.main'));
-render();
-</script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.8.5/dist/d3.min.js"></script>
+<script src="config.js"></script>
+<script src="i18n.js"></script>
+<script src="snapshot.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
