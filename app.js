@@ -9,7 +9,9 @@ const signPct = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + d3.format('.1f')(Mat
 const axisMoney = (v) => (v < 0 ? '−$' : '$') + d3.format('~s')(Math.abs(v));
 
 let MONTHS = [], LINES = [], S = [], YEARS = [];
-const state = { year: null, month: null, source: null };
+const PAGES = ['overview', 'pnl', 'budget', 'labour', 'menu'];
+const pageFromHash = () => { const h = (location.hash || '').slice(1); return PAGES.includes(h) ? h : 'overview'; };
+const state = { year: null, month: null, source: null, page: pageFromHash() };
 
 /* ---------- loading ---------- */
 const SECTIONS = { 'INCOME': 'Income', 'COST OF GOODS SOLD': 'COGS', 'Operating Expenses': 'Operating', 'Payroll Expenses': 'Payroll' };
@@ -153,7 +155,7 @@ function applyStatic() {
   document.documentElement.lang = t.htmlLang;
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const v = t[el.dataset.i18n];
-    el.textContent = typeof v === 'function' ? v(C.primeTarget) : v;
+    el.textContent = typeof v === 'function' ? v(el.dataset.i18n.startsWith('labour') ? C.labourTarget : C.primeTarget) : v;
   });
   document.querySelectorAll('#lang-switch button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === window.I18N.lang)));
 }
@@ -212,13 +214,13 @@ function drawHeader() {
     { label: k.prime(C.primeTarget), value: pct(tt.primeP), d: pp && pts(tt.primeP, pp.primeP, false) },
     { label: k.drink, value: tt.drink ? pct(tt.drinkP) : '—', note: tt.drink ? k.drinkNote(money(tt.drink)) : k.drinkNone }
   ];
-  document.getElementById('kpis').replaceChildren(...tiles.map((x) => {
+  document.getElementById('kpis-overview').replaceChildren(...tiles.map((x) => {
     const c = document.createElement('div'); c.className = 'card';
     const l = document.createElement('p'); l.className = 'kpi-label'; l.textContent = x.label;
     const v = document.createElement('p'); v.className = 'kpi-value'; v.textContent = x.value; if (x.bad) v.style.color = 'var(--bad)';
     const d = document.createElement('p'); d.className = 'kpi-delta';
     if (x.d) {
-      const s = document.createElement('span'); s.className = x.d.good ? 'up' : 'down'; s.textContent = (x.d.good ? '▲ ' : '▼ ') + x.d.txt;
+      const s = document.createElement('span'); s.className = x.d.good ? 'up' : 'down'; s.textContent = (/^[−-]/.test(x.d.txt) ? '▼ ' : '▲ ') + x.d.txt;
       d.append(s, document.createTextNode(' ' + cmp));
     } else d.textContent = x.note || k.noPrior;
     c.append(l, v, d); return c;
@@ -448,16 +450,219 @@ function fillMonths() {
   sel.value = state.month;
 }
 
+function kpiCards(id, tiles, cmp) {
+  document.getElementById(id).replaceChildren(...tiles.map((x) => {
+    const c = document.createElement('div'); c.className = 'card';
+    const l = document.createElement('p'); l.className = 'kpi-label'; l.textContent = x.label;
+    const v = document.createElement('p'); v.className = 'kpi-value'; v.textContent = x.value; if (x.bad) v.style.color = 'var(--bad)';
+    const d = document.createElement('p'); d.className = 'kpi-delta';
+    if (x.d) {
+      const sp = document.createElement('span'); sp.className = x.d.good ? 'up' : 'down'; sp.textContent = (/^[−-]/.test(x.d.txt) ? '▼ ' : '▲ ') + x.d.txt;
+      d.append(sp, document.createTextNode(' ' + cmp));
+    } else d.textContent = x.note || T().kpi.noPrior;
+    c.append(l, v, d); return c;
+  }));
+}
+const ptsDelta = (a, b, higherGood) => ({ txt: (a >= b ? '+' : '−') + d3.format('.1f')(Math.abs(a - b)) + ' ' + T().kpi.pts, good: higherGood ? a >= b : a <= b });
+const emptyChart = (id, msg) => { const el = document.getElementById(id); const p = document.createElement('p'); p.className = 'sub'; p.style.padding = '48px 0'; p.textContent = msg; el.replaceChildren(p); };
+
+/* ---------- labour & payroll ---------- */
+const payrollParts = (i) => {
+  const pay = LINES.filter((l) => l.s === 'Payroll');
+  const wages = d3.sum(pay.filter((l) => /^wages$/i.test(l.n)), (l) => l.v[i]);
+  const incent = d3.sum(pay.filter((l) => /bonus|commission/i.test(l.n)), (l) => l.v[i]);
+  const all = d3.sum(pay, (l) => l.v[i]);
+  return { wages, incent, statutory: all - wages - incent, all };
+};
+const labourTotals = (rows) => {
+  const p = rows.map((r) => payrollParts(r.i));
+  const all = d3.sum(p, (x) => x.all), inc = d3.sum(rows, (r) => r.income);
+  return { all, wages: d3.sum(p, (x) => x.wages), statutory: d3.sum(p, (x) => x.statutory), pct: inc ? all / inc * 100 : 0, per: all ? inc / all : 0 };
+};
+function drawLabourKpis() {
+  const t = T(), k = t.labourKpi, rows = yearRows(), prev = priorRows();
+  const a = labourTotals(rows), b = prev && labourTotals(prev);
+  const cmp = prev ? t.kpi.vs(t.period(prev.map((r) => r.m))) : '';
+  const chg = (x, y, higherGood) => ({ txt: signPct((x / y - 1) * 100), good: higherGood ? x >= y : x <= y });
+  kpiCards('kpis-labour', [
+    { label: k.total, value: money(a.all), d: b && chg(a.all, b.all, false) },
+    { label: k.pct, value: pct(a.pct), d: b && ptsDelta(a.pct, b.pct, false) },
+    { label: k.wages, value: money(a.wages), d: b && chg(a.wages, b.wages, false) },
+    { label: k.statutory, value: money(a.statutory), d: b && chg(a.statutory, b.statutory, false) },
+    { label: k.per, value: '$' + d3.format('.2f')(a.per), d: b && { txt: (a.per >= b.per ? '+' : '−') + '$' + d3.format('.2f')(Math.abs(a.per - b.per)), good: a.per >= b.per } }
+  ], cmp);
+}
+function drawLabourPct() {
+  const t = T(), H = 280, M = { t: 22, r: 12, b: 28, l: 40 }, TG = C.labourTarget;
+  const data = S.map((r) => ({ ...r, lp: r.income ? r.payroll / r.income * 100 : 0 }));
+  const { svg, w, show, hide } = frame('c-labour-pct', H);
+  svg.attr('aria-label', t.labourPctTitle);
+  const x = d3.scalePoint().domain(MONTHS).range([M.l + 6, w - M.r - 6]);
+  const y = d3.scaleLinear().domain([Math.min(20, d3.min(data, (r) => r.lp) - 3), Math.max(55, d3.max(data, (r) => r.lp) + 3)]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
+  xAxis(svg, x, H - M.b, t.mTick, every(w * 0.75, MONTHS.length));
+  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', y(TG[1])).attr('height', y(TG[0]) - y(TG[1])).style('fill', 'var(--band)');
+  svg.append('path').datum(data).attr('d', d3.line().x((r) => x(r.m)).y((r) => y(r.lp))).style('fill', 'none').style('stroke', 'var(--s2)').attr('stroke-width', 2);
+  svg.append('g').selectAll('circle').data(data).join('circle').attr('cx', (r) => x(r.m)).attr('cy', (r) => y(r.lp)).attr('r', 4)
+    .style('fill', 'var(--s2)').style('stroke', 'var(--surface)').attr('stroke-width', 2).style('opacity', dim);
+  const last = data[data.length - 1], worst = data.reduce((a, b) => (b.lp > a.lp ? b : a));
+  [...new Set([worst, last])].forEach((r) => svg.append('text').attr('class', 'val').attr('text-anchor', r === last ? 'end' : 'middle')
+    .attr('x', x(r.m) + (r === last ? 4 : 0)).attr('y', y(r.lp) - 10).text(pct(r.lp)));
+  const cross = svg.append('line').attr('y1', M.t).attr('y2', H - M.b).style('stroke', 'var(--axis)').style('visibility', 'hidden');
+  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', M.t).attr('height', H - M.t - M.b).style('fill', 'transparent')
+    .on('pointerenter pointermove', (ev) => {
+      const [px] = d3.pointer(ev);
+      const r = data.reduce((a, b) => (Math.abs(x(b.m) - px) < Math.abs(x(a.m) - px) ? b : a));
+      cross.attr('x1', x(r.m)).attr('x2', x(r.m)).style('visibility', 'visible');
+      show(ev, t.mLabel(r.m), [['var(--s2)', t.labourWord, pct(r.lp)], [null, t.payroll, money(r.payroll)], [null, t.income, money(r.income)]]);
+    })
+    .on('pointerleave', () => { cross.style('visibility', 'hidden'); hide(); });
+}
+function drawPerLabour() {
+  const t = T(), H = 280, M = { t: 22, r: 8, b: 28, l: 40 };
+  const data = S.map((r) => ({ ...r, per: r.payroll ? r.income / r.payroll : 0 }));
+  const { svg, w, show, hide } = frame('c-per-labour', H);
+  svg.attr('aria-label', t.perLabourTitle);
+  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.28);
+  const y = d3.scaleLinear().domain([0, d3.max(data, (r) => r.per) * 1.12]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, (v) => '$' + d3.format('.1f')(v), 4);
+  xAxis(svg, x, H - M.b, t.mTick, every(w, MONTHS.length));
+  data.forEach((r) => svg.append('path').attr('d', barPath(x(r.m), y(r.per), x.bandwidth(), y(0))).style('fill', 'var(--s1)').style('opacity', dim(r)));
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  const vis = data.filter((r) => r.year === state.year), best = vis.reduce((a, b) => (b.per > a.per ? b : a));
+  svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(best.m) + x.bandwidth() / 2).attr('y', y(best.per) - 6).text('$' + d3.format('.2f')(best.per));
+  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.perLabourTitle, '$' + d3.format('.2f')(r.per)], [null, t.income, money(r.income)], [null, t.payroll, money(r.payroll)]]), hide);
+}
+function drawLabourMix() {
+  const t = T(), H = 280, M = { t: 16, r: 8, b: 28, l: 48 };
+  const data = S.map((r) => ({ ...r, ...payrollParts(r.i) }));
+  const { svg, w, show, hide } = frame('c-labour-mix', H);
+  svg.attr('aria-label', t.labourMixTitle);
+  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.28);
+  const y = d3.scaleLinear().domain([0, d3.max(data, (r) => r.all) * 1.08]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, axisMoney);
+  xAxis(svg, x, H - M.b, t.mTick, every(w, MONTHS.length));
+  data.forEach((r) => {
+    let acc = 0;
+    const segs = [['var(--s1)', r.wages], ['var(--s2)', r.statutory], ['var(--s3)', r.incent]].filter((sg) => sg[1] > 0);
+    segs.forEach(([c, v], k) => {
+      const y0 = y(acc) - (k ? 2 : 0), y1 = y(acc + v);
+      svg.append('path').attr('d', k === segs.length - 1 ? barPath(x(r.m), y1, x.bandwidth(), y0) : `M${x(r.m)},${y0}V${y1}H${x(r.m) + x.bandwidth()}V${y0}Z`)
+        .style('fill', c).style('opacity', dim(r));
+      acc += v;
+    });
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  const max = data.filter((r) => r.year === state.year).reduce((a, b) => (b.all > a.all ? b : a));
+  svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(max.m) + x.bandwidth() / 2).attr('y', y(max.all) - 6).text(moneyK(max.all));
+  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.wagesWord, money(r.wages)], ['var(--s2)', t.statutoryWord, money(r.statutory)],
+    ['var(--s3)', t.incentiveWord, money(r.incent)], [null, t.total, money(r.all)]]), hide);
+}
+
+/* ---------- menu performance (category level) ---------- */
+const isDrinkCost = (n) => /^(alcohol|drinks)$/i.test(n);
+const menuRows = () => yearRows().filter((r) => r.drink > 0).map((r) => {
+  const dc = d3.sum(LINES.filter((l) => l.s === 'COGS' && isDrinkCost(l.n)), (l) => l.v[r.i]);
+  const fc = r.cogs - dc;
+  return { ...r, dc, fc, fcP: r.food ? fc / r.food * 100 : 0, dcP: r.drink ? dc / r.drink * 100 : 0, fgp: r.food - fc, dgp: r.drink - dc };
+});
+function drawMenuKpis() {
+  const t = T(), k = t.menuKpi, rows = menuRows();
+  if (!rows.length) {
+    kpiCards('kpis-menu', [k.food, k.drink, k.foodCost, k.drinkCost].map((label) => ({ label, value: '—', note: k.none })), '');
+    return;
+  }
+  const food = d3.sum(rows, (r) => r.food), drink = d3.sum(rows, (r) => r.drink), fc = d3.sum(rows, (r) => r.fc), dc = d3.sum(rows, (r) => r.dc);
+  const period = t.period(rows.map((r) => r.m));
+  kpiCards('kpis-menu', [
+    { label: k.food, value: money(food), note: `${pct(food / (food + drink) * 100)} · ${period}` },
+    { label: k.drink, value: money(drink), note: `${pct(drink / (food + drink) * 100)} · ${period}` },
+    { label: k.foodCost, value: pct(fc / food * 100), note: `${money(fc)} · ${period}` },
+    { label: k.drinkCost, value: pct(dc / drink * 100), note: `${money(dc)} · ${period}` }
+  ], '');
+}
+function drawCost() {
+  const t = T(), rows = menuRows();
+  if (!rows.length) return emptyChart('c-cost', t.menuEmpty);
+  const H = 280, M = { t: 22, r: 44, b: 28, l: 40 };
+  const { svg, w, show, hide } = frame('c-cost', H);
+  svg.attr('aria-label', t.costTitle);
+  const x = d3.scalePoint().domain(rows.map((r) => r.m)).range([M.l + 10, w - M.r - 10]);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => Math.max(r.fcP, r.dcP)) * 1.15]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
+  xAxis(svg, x, H - M.b, t.mShort);
+  [['fcP', 'var(--s1)', t.food], ['dcP', 'var(--s2)', t.drink]].forEach(([k, c, name]) => {
+    svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.m)).y((r) => y(r[k]))).style('fill', 'none').style('stroke', c).attr('stroke-width', 2);
+    svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.m)).attr('cy', (r) => y(r[k])).attr('r', 4).style('fill', c).style('stroke', 'var(--surface)').attr('stroke-width', 2);
+    const last = rows[rows.length - 1];
+    svg.append('text').attr('class', 'val').attr('x', x(last.m) + 9).attr('y', y(last[k]) + 4).text(pct(last[k]));
+  });
+  const cross = svg.append('line').attr('y1', M.t).attr('y2', H - M.b).style('stroke', 'var(--axis)').style('visibility', 'hidden');
+  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', M.t).attr('height', H - M.t - M.b).style('fill', 'transparent')
+    .on('pointerenter pointermove', (ev) => {
+      const [px] = d3.pointer(ev);
+      const r = rows.reduce((a, b) => (Math.abs(x(b.m) - px) < Math.abs(x(a.m) - px) ? b : a));
+      cross.attr('x1', x(r.m)).attr('x2', x(r.m)).style('visibility', 'visible');
+      show(ev, t.mLabel(r.m), [['var(--s1)', t.food, `${pct(r.fcP)} (${money(r.fc)})`], ['var(--s2)', t.drink, `${pct(r.dcP)} (${money(r.dc)})`]]);
+    })
+    .on('pointerleave', () => { cross.style('visibility', 'hidden'); hide(); });
+}
+function drawGP() {
+  const t = T(), rows = menuRows();
+  if (!rows.length) return emptyChart('c-gp', t.menuEmpty);
+  const H = 280, M = { t: 22, r: 8, b: 28, l: 48 };
+  const { svg, w, show, hide } = frame('c-gp', H);
+  svg.attr('aria-label', t.gpTitle);
+  const x = d3.scaleBand().domain(rows.map((r) => r.m)).range([M.l, w - M.r]).padding(0.35);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.fgp + r.dgp) * 1.12]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, axisMoney);
+  xAxis(svg, x, H - M.b, t.mShort);
+  rows.forEach((r) => {
+    svg.append('path').attr('d', `M${x(r.m)},${y(0)}V${y(r.fgp)}H${x(r.m) + x.bandwidth()}V${y(0)}Z`).style('fill', 'var(--s1)');
+    svg.append('path').attr('d', barPath(x(r.m), y(r.fgp + r.dgp), x.bandwidth(), y(r.fgp) - 2)).style('fill', 'var(--s2)');
+    if (x.bandwidth() > 34) svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(r.m) + x.bandwidth() / 2).attr('y', y(r.fgp + r.dgp) - 6).text(moneyK(r.fgp + r.dgp));
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.food, `${money(r.fgp)} (${pct(r.fgp / r.food * 100)})`],
+    ['var(--s2)', t.drink, `${money(r.dgp)} (${pct(r.dgp / r.drink * 100)})`], [null, t.total, money(r.fgp + r.dgp)]]), hide);
+}
+
+/* ---------- weekly budget (waiting for data) ---------- */
+function drawBudget() {
+  document.getElementById('budget-cols').replaceChildren(...T().budgetCols.map(([c, ex]) => {
+    const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = c; const b = document.createElement('td'); b.textContent = ex;
+    tr.append(a, b); return tr;
+  }));
+}
+
+/* ---------- pages ---------- */
+const DRAW = {
+  overview: [drawHeader, drawRevenue, drawYoY, drawProfit],
+  pnl: [fillMonths, drawWaterfall, drawStructure, drawPrime, drawOpex, drawHeat],
+  budget: [drawBudget],
+  labour: [drawLabourKpis, drawLabourPct, drawPerLabour, drawLabourMix],
+  menu: [drawMenuKpis, drawCost, drawGP]
+};
+function showPage() {
+  const t = T(), pg = state.page;
+  const names = { overview: t.navOverview, pnl: t.navPnl, budget: t.navBudget, labour: t.navLabour, menu: t.navMenu };
+  PAGES.forEach((p) => { document.getElementById(p).hidden = p !== pg; });
+  document.querySelectorAll('#nav a').forEach((a) => (a.dataset.page === pg ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  document.getElementById('page-title').textContent = names[pg];
+  document.getElementById('page-sub').textContent = t.pageSub[pg];
+  document.querySelector('.head .controls').hidden = pg === 'budget';
+  document.title = `${names[pg]} · Rens Cafe & Bistro`;
+}
 function render() {
   applyStatic();
+  showPage();
   if (!S.length) return;
-  drawStatus(); drawYearSwitch(); drawHeader(); fillMonths();
-  [drawRevenue, drawYoY, drawProfit, drawStructure, drawPrime, drawWaterfall, drawOpex, drawHeat].forEach((fn) => {
-    try { fn(); } catch (e) { console.error(fn.name, e); }
-  });
+  drawStatus(); drawYearSwitch();
+  DRAW[state.page].forEach((fn) => { try { fn(); } catch (e) { console.error(fn.name, e); } });
 }
 
 /* ---------- events ---------- */
+window.addEventListener('hashchange', () => { state.page = pageFromHash(); render(); window.scrollTo(0, 0); });
 document.getElementById('wf-month').addEventListener('change', (e) => { state.month = e.target.value; drawWaterfall(); });
 document.querySelectorAll('#lang-switch button').forEach((b) => b.addEventListener('click', () => { window.I18N.set(b.dataset.lang); render(); }));
 let lastW = 0;

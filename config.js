@@ -6,5 +6,7 @@ window.CONFIG = {
   // The P&L tab has no month header row: its value columns are read in order, starting from this month.
   firstMonth: '2025-01',
   // Prime cost reference band (% of income) used across the dashboard.
-  primeTarget: [60, 65]
+  primeTarget: [60, 65],
+  // Labour cost reference band (% of income) on the Labour & Payroll page.
+  labourTarget: [25, 35]
 };
