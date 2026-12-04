@@ -828,11 +828,11 @@ function drawDish() {
     { n: t.dishOverLbl(goal), rows: over, color: 'var(--s2)', tone: 'bad' },
     { n: t.dishNoPrice, rows: noPrice, color: 'var(--s4)' }
   ], priced.length);
-  document.getElementById('dish-over-sub').textContent = t.dishOverSub(goal);
-  drawDishOver(over, goal);
-  document.getElementById('dish-spread-sub').textContent = t.dishSpreadSub(goal);
-  drawDishSpread(priced, goal);
   drawDishProfit(priced);
+  document.getElementById('dish-over-sub').textContent = t.dishOverSub(goal);
+  drawDishOver(over, goal, fillTo('c-dish-over', 'c-dish-status', 300));
+  document.getElementById('dish-spread-sub').textContent = t.dishSpreadSub(goal);
+  drawDishSpread(priced, goal, fillTo('c-dish-spread', 'c-dish-profit', 260));
   document.querySelectorAll('#dish details.more').forEach((d) => { d.open = false; });
   const h = t.dishHeads;
   const list = data.slice().sort((a, b) => (b.costP ?? -1) - (a.costP ?? -1));
@@ -864,6 +864,14 @@ function drawDishProfit(rows) {
       .on('pointerleave', hide);
   });
 }
+// height that makes chart `id` end level with the already drawn chart `ref` in the same grid row
+function fillTo(id, ref, min) {
+  const a = document.getElementById(id), b = document.getElementById(ref);
+  if (!a || !b || a.offsetParent === null) return min;
+  a.replaceChildren();
+  const same = Math.abs(a.closest('.card').getBoundingClientRect().top - b.closest('.card').getBoundingClientRect().top) < 2;
+  return same ? Math.max(min, Math.round(b.getBoundingClientRect().bottom - a.getBoundingClientRect().top)) : min;
+}
 // donut: how many priced dishes are on target
 function drawDishStatus(parts, pricedN) {
   const t = T(), id = 'c-dish-status', el = document.getElementById(id);
@@ -888,30 +896,35 @@ function drawDishStatus(parts, pricedN) {
     if (p.tone && p.rows.length) v.style('fill', `var(--${p.tone})`);
   });
 }
-// the dishes above target, worst first: bar = food cost %, dashed line = target
-function drawDishOver(rows, goal) {
+// the dishes above target, worst first, as columns: height = food cost %, dashed line = target
+function drawDishOver(rows, goal, H = 320) {
   const t = T(), id = 'c-dish-over';
   if (!rows.length) return emptyChart(id, t.dishKpi.allGood);
-  const el = document.getElementById(id);
-  const rowH = 30, labelW = Math.min(200, el.clientWidth * 0.4), H = rows.length * rowH + 26;
+  const short = (n) => (n.length > 24 ? n.slice(0, 23).trim() + '…' : n);
+  const tight = document.getElementById(id).clientWidth / rows.length < 40;
+  const M = { t: tight ? 34 : 24, r: tight ? 8 : 64, b: tight ? 130 : 110, l: 40 };
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', t.dishOverTitle);
-  const x = d3.scaleLinear().domain([0, Math.max(goal * 1.5, d3.max(rows, (d) => d.costP) * 1.05)]).range([labelW, w - 52]);
-  rows.forEach((d, i) => {
-    const yy = 20 + i * rowH;
-    svg.append('text').attr('class', 'lbl').attr('x', labelW - 10).attr('y', yy + 14).attr('text-anchor', 'end').style('fill', 'var(--ink)').text(d.n);
-    svg.append('rect').attr('x', labelW).attr('y', yy + 4).attr('height', 15).attr('rx', 3).attr('width', Math.max(2, x(d.costP) - labelW)).style('fill', 'var(--s1)');
-    label(svg, x(d.costP) + 8, yy + 15, pct(d.costP), 'bad', { anchor: 'start' });
-    svg.append('rect').attr('x', 0).attr('y', yy).attr('width', w).attr('height', rowH).style('fill', 'transparent')
-      .on('pointerenter pointermove', (ev) => show(ev, d.n, [[null, t.dishHeads[1], money2(d.price)], [null, t.dishHeads[2], money2(d.costD)], [null, t.dishHeads[3], pct(d.costP)],
-        [null, t.dishGap, t.dishGapVal(money2(d.costD - d.price * goal / 100))], ...d.items.slice().sort((a, b) => b.c - a.c).slice(0, 3).map((it) => [null, '· ' + it.n, money2(it.c)])]))
-      .on('pointerleave', hide);
+  const data = rows.map((d) => ({ ...d, m: d.n }));
+  const x = d3.scaleBand().domain(data.map((d) => d.m)).range([M.l, w - M.r]).padding(0.25);
+  const y = d3.scaleLinear().domain([0, d3.max(data, (d) => d.costP) * 1.12]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
+  data.forEach((d) => {
+    svg.append('path').attr('d', barPath(x(d.m), y(d.costP), x.bandwidth(), y(0))).style('fill', 'var(--s1)');
+    if (tight) label(svg, x(d.m) + x.bandwidth() / 2 + 4, y(d.costP) - 5, d3.format('.0f')(d.costP) + '%', 'bad', { rotate: true, anchor: 'start' });
+    else label(svg, x(d.m) + x.bandwidth() / 2, y(d.costP) - 6, d3.format('.0f')(d.costP) + '%', 'bad', { anchor: 'middle' });
+    svg.append('text').attr('class', 'lbl').attr('transform', `translate(${x(d.m) + x.bandwidth() / 2},${H - M.b + 12}) rotate(${tight ? -70 : -40})`)
+      .attr('text-anchor', 'end').attr('dy', '0.35em').style('fill', 'var(--ink)').text(short(d.n));
   });
-  svg.append('line').attr('x1', x(goal)).attr('x2', x(goal)).attr('y1', 14).attr('y2', H).style('stroke', 'var(--ink)').attr('stroke-dasharray', '4 3');
-  svg.append('text').attr('class', 'lbl').attr('x', x(goal)).attr('y', 10).attr('text-anchor', 'middle').style('fill', 'var(--ink)').text(t.dishTargetLbl(goal));
+  svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(goal)).attr('y2', y(goal)).style('stroke', 'var(--ink)').attr('stroke-dasharray', '4 3');
+  if (tight) svg.append('text').attr('class', 'lbl').attr('x', M.l).attr('y', 12).style('fill', 'var(--ink)').text('- - ' + t.dishTargetLbl(goal));
+  else svg.append('text').attr('class', 'lbl').attr('x', w - M.r + 6).attr('y', y(goal) + 4).style('fill', 'var(--ink)').text(t.dishTargetLbl(goal));
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, d) => show(ev, d.n, [[null, t.dishHeads[1], money2(d.price)], [null, t.dishHeads[2], money2(d.costD)], [null, t.dishHeads[3], pct(d.costP)],
+    [null, t.dishGap, t.dishGapVal(money2(d.costD - d.price * goal / 100))], ...d.items.slice().sort((a, b) => b.c - a.c).slice(0, 3).map((it) => [null, '· ' + it.n, money2(it.c)])]), hide);
 }
 // how the menu spreads across food cost bands of 5 points
-function drawDishSpread(rows, goal) {
+function drawDishSpread(rows, goal, H = 260) {
   const t = T(), id = 'c-dish-spread';
   if (!rows.length) return emptyChart(id, t.dishNoPrices);
   const top = Math.max(goal + 10, 35), edges = d3.range(0, top, 5);
@@ -921,7 +934,7 @@ function drawDishSpread(rows, goal) {
     const key = last ? `${lo}%+` : `${lo}–${lo + 5}%`;
     return { key, m: key, lo, rows: rs, v: rs.length };
   });
-  const H = 260, M = { t: 22, r: 8, b: 30, l: 30 };
+  const M = { t: 22, r: 8, b: 30, l: 30 };
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', t.dishSpreadTitle);
   const x = d3.scaleBand().domain(bins.map((b) => b.key)).range([M.l, w - M.r]).padding(0.22);
