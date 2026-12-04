@@ -821,22 +821,25 @@ function tabOrSetup(page, data, cols) {
   return data;
 }
 // horizontal bars, largest first, top 8 plus "others"
-function hbars(id, items, color, label, tip) {
+// opt.fill: stretch rows to opt.height and bars to the full width
+function hbars(id, items, color, label, tip, opt = {}) {
   const t = T();
   items = items.filter((o) => o.v > 0).sort((a, b) => b.v - a.v);
   if (!items.length) return emptyChart(id, t.noneThisYear(state.year));
   const top = items.slice(0, 8), rest = items.slice(8);
   if (rest.length) top.push({ n: t.others(rest.length), v: d3.sum(rest, (o) => o.v), rows: rest.flatMap((o) => o.rows), other: true });
-  const rowH = 32, H = top.length * rowH + 4, all = d3.sum(top, (o) => o.v);
+  const rowH = opt.fill ? Math.max(32, Math.min(64, (opt.height || 0) / top.length)) : 32;
+  const barH = opt.fill ? Math.max(10, Math.min(18, rowH - 26)) : 10;
+  const H = top.length * rowH + 4, all = d3.sum(top, (o) => o.v);
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', label);
-  const x = d3.scaleLinear().domain([0, top[0].v]).range([0, w * 0.6]);
+  const x = d3.scaleLinear().domain([0, top[0].v]).range([0, opt.fill ? w - 130 : w * 0.6]);
   top.forEach((o, i) => {
     const g = svg.append('g').attr('transform', `translate(0,${i * rowH})`);
     g.append('text').attr('class', 'lbl').attr('y', 11).style('fill', 'var(--ink)').text(o.n);
-    g.append('rect').attr('y', 16).attr('height', 10).attr('rx', 3).attr('width', Math.max(3, x(o.v))).style('fill', o.other ? 'var(--prev)' : color)
+    g.append('rect').attr('y', 16).attr('height', barH).attr('rx', 3).attr('width', Math.max(3, x(o.v))).style('fill', o.other ? 'var(--prev)' : color)
       .on('pointerenter pointermove', (ev) => show(ev, o.n, tip(o))).on('pointerleave', hide);
-    g.append('text').attr('class', 'val').attr('x', Math.max(3, x(o.v)) + 8).attr('y', 25).text(`${money(o.v)} · ${pct(o.v / all * 100)}`);
+    g.append('text').attr('class', 'val').attr('x', Math.max(3, x(o.v)) + 8).attr('y', 16 + barH / 2 + 4).text(`${money(o.v)} · ${pct(o.v / all * 100)}`);
   });
 }
 const groupBy = (rows, key) => [...d3.group(rows, (r) => r[key])].map(([n, rs]) => ({ n, v: sumAmt(rs), rows: rs }));
@@ -933,12 +936,16 @@ function drawPayments() {
     { n: t.bLater, rows: unpaid.filter((r) => r.left !== null && r.left > 7), color: 'var(--s3)' },
     { n: t.bNoDate, rows: unpaid.filter((r) => r.left === null), color: 'var(--s4)' }
   ].map((b) => ({ ...b, v: sumAmt(b.rows) })));
-  hbars('c-pay-payee', groupBy(unpaid, 'payee'), 'var(--s1)', t.payPayeeTitle, (o) => [[null, t.total, money(o.v)], [null, t.billsWord, t.payKpi.count(o.rows.length)],
-    [null, t.nextDue, fmtDate(d3.min(o.rows, (r) => r.due))]]);
-  drawRings([
-    { n: t.paperInvoice, done: data.filter((r) => r.hasInv).length, todo: noInv.length, todoName: t.invMissing },
-    { n: t.paperConfirm, done: paid.filter((r) => r.conf === 'sent').length, todo: noConf.length, todoName: t.confNotSent, na: paid.filter((r) => r.conf === 'na').length }
+  drawChecklist([
+    { n: t.ckInvoice, sub: t.ckInvoiceSub(data.length), todo: noInv, done: data.length - noInv.length, total: data.length, todoTxt: t.ckMissing },
+    { n: t.ckConfirm, sub: t.ckConfirmSub(paid.filter((r) => r.conf !== 'na').length), todo: noConf, done: paid.filter((r) => r.conf === 'sent').length,
+      total: paid.filter((r) => r.conf !== 'na').length, todoTxt: t.ckNotSent, note: t.ckNa(paid.filter((r) => r.conf === 'na').length) },
+    { n: t.ckOverdue, sub: t.ckOverdueSub(unpaid.length), todo: overdue, done: unpaid.length - overdue.length, total: unpaid.length, todoTxt: t.ckLate }
   ]);
+  // stretch the payee bars to the height of the tallest card beside it
+  const rowHeight = Math.max(document.getElementById('c-pay-bucket').offsetHeight, document.getElementById('c-pay-paper').offsetHeight);
+  hbars('c-pay-payee', groupBy(unpaid, 'payee'), 'var(--s1)', t.payPayeeTitle, (o) => [[null, t.total, money(o.v)], [null, t.billsWord, t.payKpi.count(o.rows.length)],
+    [null, t.nextDue, fmtDate(d3.min(o.rows, (r) => r.due))]], { fill: true, height: rowHeight });
 }
 const fmtMonth = (d) => d.toLocaleDateString(T().htmlLang, { month: 'short', year: 'numeric' });
 const endOfMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59);
@@ -1035,27 +1042,32 @@ function drawUrgency(parts) {
   });
 }
 
-// progress rings: share of bills with the invoice on file / confirmation sent
-function drawRings(items) {
+// checklist: each item is ticked when nothing is outstanding; otherwise it shows what is left, in red
+function drawChecklist(items) {
   const t = T(), el = document.getElementById('c-pay-paper');
-  const w0 = el.clientWidth, size = Math.min(150, (w0 - 24) / 2), H = size + 74;
-  const { svg, w, show, hide } = frame('c-pay-paper', H);
-  svg.attr('aria-label', t.paperTitle);
-  items.forEach((it, i) => {
-    const need = it.done + it.todo, share = need ? it.done / need : 1;
-    const cx = (w / items.length) * (i + 0.5), r = size / 2;
-    const g = svg.append('g').attr('transform', `translate(${cx},${r + 4})`);
-    const arc = d3.arc().innerRadius(r * 0.78).outerRadius(r).startAngle(0).cornerRadius(r);
-    g.append('path').attr('d', arc.endAngle(2 * Math.PI)()).style('fill', 'var(--line)');
-    g.append('path').attr('d', arc.endAngle(2 * Math.PI * share)()).style('fill', 'var(--s1)')
-      .on('pointerenter pointermove', (ev) => show(ev, it.n, [['var(--s1)', t.paperDone, t.payKpi.count(it.done)], [null, it.todoName, t.payKpi.count(it.todo)], ...(it.na ? [[null, t.confNa, t.payKpi.count(it.na)]] : [])]))
-      .on('pointerleave', hide);
-    g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 9).style('fill', it.todo ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(share * 100) + '%');
-    svg.append('text').attr('class', 'lbl').attr('x', cx).attr('y', size + 26).attr('text-anchor', 'middle').style('fill', 'var(--ink)').style('font-weight', 600).text(it.n);
-    const tx = svg.append('text').attr('class', 'val').attr('x', cx).attr('y', size + 46).attr('text-anchor', 'middle');
-    tx.append('tspan').style('fill', it.todo ? 'var(--bad)' : 'var(--good)').text(it.todo ? `${it.todoName} ${it.todo}` : t.paperAllDone);
-    if (it.na) svg.append('text').attr('class', 'lbl').attr('x', cx).attr('y', size + 64).attr('text-anchor', 'middle').text(`${t.confNa} ${it.na}`);
+  const ul = document.createElement('ul'); ul.className = 'checklist';
+  items.forEach((it) => {
+    const ok = !it.todo.length, share = it.total ? it.done / it.total * 100 : 100;
+    const li = document.createElement('li'); li.className = ok ? 'ok' : 'todo';
+    const box = document.createElement('span'); box.className = 'ck-box'; box.setAttribute('aria-hidden', 'true'); box.textContent = ok ? '✓' : '';
+    const body = document.createElement('div'); body.className = 'ck-body';
+    const head = document.createElement('div'); head.className = 'ck-head';
+    const name = document.createElement('span'); name.className = 'ck-name'; name.textContent = it.n;
+    const pctEl = document.createElement('span'); pctEl.className = 'ck-pct'; pctEl.textContent = d3.format('.0f')(share) + '%';
+    head.append(name, pctEl);
+    const bar = document.createElement('div'); bar.className = 'ck-bar';
+    const fill = document.createElement('span'); fill.style.width = share + '%'; bar.appendChild(fill);
+    const sub = document.createElement('p'); sub.className = 'ck-sub';
+    sub.textContent = `${it.sub} · ${t.ckDone(it.done, it.total)}`;
+    body.append(head, bar, sub);
+    const status = document.createElement('p'); status.className = 'ck-status ' + (ok ? 'txt-good' : 'txt-bad');
+    status.textContent = ok ? '✓ ' + t.paperAllDone : `✗ ${it.todoTxt(it.todo.length)} · ${money(sumAmt(it.todo))}`;
+    body.appendChild(status);
+    if (it.note) { const n = document.createElement('p'); n.className = 'ck-sub'; n.textContent = it.note; body.appendChild(n); }
+    li.append(box, body);
+    ul.appendChild(li);
   });
+  el.replaceChildren(ul);
 }
 
 /* ---------- pages ---------- */
