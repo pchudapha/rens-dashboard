@@ -13,7 +13,7 @@ window.CONFIG = {
   // Found by name; dishGid is used if the name is not found. dishCostTarget is the food cost % a dish should stay at or under.
   dishTab: 'Cost',
   dishGid: '1689992807',
-  dishCostTarget: 30,
+  dishCostTarget: 25,
   // Prime cost reference band (% of income) used across the dashboard.
   primeTarget: [60, 65],
   // Labour cost reference band (% of income) on the Labour & Payroll page.
