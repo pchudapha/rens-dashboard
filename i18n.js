@@ -153,7 +153,7 @@
     dishOnTargetWord: 'on target',
     dishWord: 'Dishes',
     dishOverTitle: 'Dishes to review',
-    dishOverSub: (g) => `Food cost above ${g}%, highest first. Hover for the main ingredients.`,
+    dishOverSub: (g) => `Food cost above ${g}%, highest first. "Cut" is the cost to save per dish to reach the target. Grey: final cost / selling price.`,
     dishGap: 'To reach target',
     dishGapVal: (v) => `cut cost by ${v}`,
     dishSpreadTitle: 'How the menu spreads',
@@ -162,6 +162,7 @@
     dishProfitWord: 'Profit',
     dishCostWord: 'Final cost',
     dishPriceEnd: 'Grey number = selling price',
+    dishCut: (v) => `Cut ${v}`,
     navOverview: 'Overview', navBudget: 'Weekly Budget', navLabour: 'Labour & Payroll',
     pageSub: {
       overview: 'Profit & loss at a glance: revenue, cost of goods, expenses and payroll.',
@@ -356,7 +357,7 @@
     dishOnTargetWord: '达标',
     dishWord: '菜品',
     dishOverTitle: '需检讨的菜品',
-    dishOverSub: (g) => `餐食成本率超过 ${g}%，由高到低。将鼠标移到柱上查看主要食材。`,
+    dishOverSub: (g) => `餐食成本率超过 ${g}%，由高到低。"需降低"为每份需节省的成本才能达标。灰色：最终成本 / 售价。`,
     dishGap: '达标需',
     dishGapVal: (v) => `降低成本 ${v}`,
     dishSpreadTitle: '菜单分布',
@@ -365,6 +366,7 @@
     dishProfitWord: '利润',
     dishCostWord: '最终成本',
     dishPriceEnd: '灰色数字 = 售价',
+    dishCut: (v) => `需降低 ${v}`,
     navOverview: '概览', navBudget: '每周预算', navLabour: '人工与薪资',
     pageSub: {
       overview: '损益概览：营收、销售成本、运营费用与人工费用。',
