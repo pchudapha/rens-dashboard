@@ -193,6 +193,7 @@
     allWord: 'All',
     reimbPayHeads: ['Staff', 'Bought', 'Paid back', 'Still owed'],
     reimbPaidBackWord: 'paid back',
+    reimbPaidOfHead: 'Paid back / bought',
     navOverview: 'Overview', navBudget: 'Weekly Budget', navLabour: 'Labour & Payroll',
     pageSub: {
       overview: 'Profit & loss at a glance: revenue, cost of goods, expenses and payroll.',
@@ -427,6 +428,7 @@
     allWord: '全部',
     reimbPayHeads: ['员工', '采购', '已退还', '尚欠'],
     reimbPaidBackWord: '已退还',
+    reimbPaidOfHead: '已退还 / 采购',
     navOverview: '概览', navBudget: '每周预算', navLabour: '人工与薪资',
     pageSub: {
       overview: '损益概览：营收、销售成本、运营费用与人工费用。',

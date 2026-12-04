@@ -1285,7 +1285,8 @@ function drawReimbCats(cats, color, fullH = 200) {
   const H = side ? Math.max(fullH, size + 8, legendH) : Math.max(fullH, size + 26 + legendH);
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', t.reimbCatTitle);
-  const r = size / 2, cx = side ? r + 4 : w / 2, cy = side ? H / 2 : r + 4;
+  const lwSide = Math.min(250, w - size - 28), gx = side ? Math.max(0, (w - (size + 28 + lwSide)) / 2) : 0;
+  const r = size / 2, cx = side ? gx + r + 4 : w / 2, cy = side ? H / 2 : r + 4;
   const g = svg.append('g').attr('transform', `translate(${cx},${cy})`);
   g.selectAll('path').data(d3.pie().sort(null).value((c) => c.v).padAngle(0.012)(cats)).join('path')
     .attr('d', d3.arc().innerRadius(r * 0.62).outerRadius(r).cornerRadius(3)).style('fill', (d) => color.get(d.data.n))
@@ -1293,7 +1294,7 @@ function drawReimbCats(cats, color, fullH = 200) {
     .on('pointerleave', hide);
   g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).style('font-size', size < 200 ? '18px' : null).text(money(all));
   g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', size < 200 ? 20 : 24).text(t.reimbSpentWord);
-  const x0 = side ? size + 28 : Math.max(0, (w - 300) / 2), lw = side ? w - x0 : Math.min(w, 300);
+  const x0 = side ? gx + size + 28 : Math.max(0, (w - 300) / 2), lw = side ? lwSide : Math.min(w, 300);
   const y0 = side ? H / 2 - legendH / 2 + 18 : size + 34;
   cats.forEach((c, i) => {
     const row = svg.append('g').attr('transform', `translate(${x0},${y0 + i * 28})`);
@@ -1308,24 +1309,26 @@ function drawReimbCats(cats, color, fullH = 200) {
 function drawReimbPayback(data) {
   const t = T(), now = today0(), all = sumAmt(data), owedAll = sumAmt(data.filter((r) => r.status !== 'paid'));
   const share = all ? (all - owedAll) / all * 100 : 100;
-  const size = 132, w = size + 8, ringEl = document.getElementById('c-reimb-ring');
+  const ringEl = document.getElementById('c-reimb-ring'), cardW = ringEl.parentElement.clientWidth;
+  const size = cardW >= 520 ? Math.min(210, Math.round(cardW * 0.38)) : 160, w = size + 8;
   ringEl.replaceChildren();
   const svg = d3.select(ringEl).append('svg').attr('viewBox', `0 0 ${w} ${size + 8}`).attr('width', w).attr('height', size + 8).attr('role', 'img');
   svg.attr('aria-label', t.reimbPayTitle);
   const g = svg.append('g').attr('transform', `translate(${w / 2},${size / 2 + 4})`), r = size / 2, arc = d3.arc().innerRadius(r * 0.74).outerRadius(r).cornerRadius(4);
   g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 })).style('fill', 'var(--line)');
   g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 * share / 100 })).style('fill', 'var(--s1)');
-  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 2).style('font-size', '22px').style('fill', owedAll ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(share) + '%');
-  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 22).text(t.reimbPaidBackWord);
+  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).style('font-size', size >= 190 ? '30px' : '24px').style('fill', owedAll ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(share) + '%');
+  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', size >= 190 ? 28 : 24).text(t.reimbPaidBackWord);
   const dl = document.getElementById('reimb-pay-sum');
   dl.replaceChildren(...[[t.reimbPayHeads[1], money(all), ''], [t.reimbPayHeads[2], money(all - owedAll), ''], [t.reimbPayHeads[3], money(owedAll), owedAll ? 'txt-bad' : 'txt-good']].flatMap(([k, v, c]) => {
     const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; if (c) dd.className = c; return [dt, dd];
   }));
   const owedOf = (s) => sumAmt(s.rows.filter((r) => r.status !== 'paid'));
   const h = t.reimbPayHeads;
-  listTable('t-reimb-pay', [[h[0], true], [h[1]], [h[2]], [h[3]]], groupBy(data, 'staff').sort((a, b) => owedOf(b) - owedOf(a) || b.v - a.v).map((s) => {
+  listTable('t-reimb-pay', [[h[0], true], [t.reimbPaidOfHead], [h[3]]], groupBy(data, 'staff').sort((a, b) => owedOf(b) - owedOf(a) || b.v - a.v).map((s) => {
     const owe = s.rows.filter((r) => r.status !== 'paid'), oweAmt = sumAmt(owe);
-    return [s.n, money(s.v), money(s.v - oweAmt), owe.length ? [`${money(oweAmt)} · ${t.reimbOldest(daysFrom(d3.min(owe, (r) => r.date), now))}`, 'neg strong'] : ['✓ ' + t.reimbAllPaidBadge, 'pos strong']];
+    const cell = owe.length ? [`${money(oweAmt)} · ${t.reimbOldest(daysFrom(d3.min(owe, (r) => r.date), now))}`, 'neg strong'] : ['✓ ' + t.reimbAllPaidBadge, 'pos strong'];
+    return [s.n, `${money(s.v - oweAmt)} / ${money(s.v)}`, cell];
   }), '');
 }
 
