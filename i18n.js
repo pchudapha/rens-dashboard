@@ -114,7 +114,7 @@
     bLater: 'Due later',
     bNoDate: 'No deadline',
     paperTitle: 'Checklist',
-    paperSub: 'Ticked when nothing is left to do.',
+    paperSub: 'Green: done · Amber: 80% or more · Red: needs follow-up.',
     paperInvoice: 'Invoice on file',
     paperConfirm: 'Confirmation email sent',
     paperDone: 'Done',
@@ -136,6 +136,7 @@
     ckOverdueSub: (n) => `${n} unpaid bills`,
     ckLate: (n) => `${n} overdue`,
     ckDone: (a, b) => `${a} of ${b} done`,
+    ckLevel: { good: 'Done', warn: 'Nearly there', bad: 'Follow up' },
     navOverview: 'Overview', navBudget: 'Weekly Budget', navLabour: 'Labour & Payroll',
     pageSub: {
       overview: 'Profit & loss at a glance: revenue, cost of goods, expenses and payroll.',
@@ -291,7 +292,7 @@
     bLater: '稍后到期',
     bNoDate: '无截止日',
     paperTitle: '检查清单',
-    paperSub: '无待办事项时打勾。',
+    paperSub: '绿色：已完成 · 黄色：80% 以上 · 红色：需跟进。',
     paperInvoice: '发票已存档',
     paperConfirm: '确认邮件已发送',
     paperDone: '已完成',
@@ -313,6 +314,7 @@
     ckOverdueSub: (n) => `${n} 张未付账单`,
     ckLate: (n) => `${n} 张逾期`,
     ckDone: (a, b) => `已完成 ${a} / ${b}`,
+    ckLevel: { good: '已完成', warn: '接近完成', bad: '需跟进' },
     navOverview: '概览', navBudget: '每周预算', navLabour: '人工与薪资',
     pageSub: {
       overview: '损益概览：营收、销售成本、运营费用与人工费用。',

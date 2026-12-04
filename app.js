@@ -1042,29 +1042,25 @@ function drawUrgency(parts) {
   });
 }
 
-// checklist: each item is ticked when nothing is outstanding; otherwise it shows what is left, in red
+// checklist as traffic lights: done (100%), nearly there (80%+), needs follow-up (below 80%)
 function drawChecklist(items) {
   const t = T(), el = document.getElementById('c-pay-paper');
-  const ul = document.createElement('ul'); ul.className = 'checklist';
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const ul = mk('ul', 'checklist');
   items.forEach((it) => {
-    const ok = !it.todo.length, share = it.total ? it.done / it.total * 100 : 100;
-    const li = document.createElement('li'); li.className = ok ? 'ok' : 'todo';
-    const box = document.createElement('span'); box.className = 'ck-box'; box.setAttribute('aria-hidden', 'true'); box.textContent = ok ? '✓' : '';
-    const body = document.createElement('div'); body.className = 'ck-body';
-    const head = document.createElement('div'); head.className = 'ck-head';
-    const name = document.createElement('span'); name.className = 'ck-name'; name.textContent = it.n;
-    const pctEl = document.createElement('span'); pctEl.className = 'ck-pct'; pctEl.textContent = d3.format('.0f')(share) + '%';
-    head.append(name, pctEl);
-    const bar = document.createElement('div'); bar.className = 'ck-bar';
-    const fill = document.createElement('span'); fill.style.width = share + '%'; bar.appendChild(fill);
-    const sub = document.createElement('p'); sub.className = 'ck-sub';
-    sub.textContent = `${it.sub} · ${t.ckDone(it.done, it.total)}`;
-    body.append(head, bar, sub);
-    const status = document.createElement('p'); status.className = 'ck-status ' + (ok ? 'txt-good' : 'txt-bad');
-    status.textContent = ok ? '✓ ' + t.paperAllDone : `✗ ${it.todoTxt(it.todo.length)} · ${money(sumAmt(it.todo))}`;
-    body.appendChild(status);
-    if (it.note) { const n = document.createElement('p'); n.className = 'ck-sub'; n.textContent = it.note; body.appendChild(n); }
-    li.append(box, body);
+    const share = it.total ? it.done / it.total * 100 : 100;
+    const level = !it.todo.length ? 'good' : share >= 80 ? 'warn' : 'bad';
+    const li = mk('li', 'ck-' + level);
+    li.appendChild(mk('span', 'ck-light'));
+    const body = mk('div', 'ck-body');
+    body.appendChild(mk('div', 'ck-name', it.n));
+    const row = mk('div', 'ck-row');
+    row.append(mk('span', 'ck-pct', d3.format('.0f')(share) + '%'), mk('span', 'ck-badge', t.ckLevel[level]));
+    row.appendChild(mk('span', 'ck-todo', level === 'good' ? t.paperAllDone : `${it.todoTxt(it.todo.length)} · ${money(sumAmt(it.todo))}`));
+    body.appendChild(row);
+    body.appendChild(mk('p', 'ck-sub', `${it.sub} · ${t.ckDone(it.done, it.total)}`));
+    if (it.note) body.appendChild(mk('p', 'ck-sub', it.note));
+    li.appendChild(body);
     ul.appendChild(li);
   });
   el.replaceChildren(ul);

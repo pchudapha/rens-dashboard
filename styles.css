@@ -213,17 +213,21 @@ td.strong { font-weight: 700; }
 .txt-bad { color: var(--bad); font-weight: 700; font-variant-numeric: tabular-nums; }
 .legend b { font-size: 11.5px; }
 .ring-val { font-family: var(--font-display); font-size: 26px; font-weight: 600; fill: var(--ink); font-variant-numeric: tabular-nums; }
-/* payment checklist */
-.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
-.checklist li { display: flex; gap: 12px; align-items: flex-start; }
-.ck-box { flex: none; width: 20px; height: 20px; border-radius: 5px; border: 2px solid var(--axis); display: inline-grid; place-items: center; font-size: 13px; font-weight: 700; margin-top: 1px; }
-.checklist li.ok .ck-box { background: var(--good-fill); border-color: var(--good-fill); color: #fff; }
-.checklist li.todo .ck-box { border-color: var(--bad-fill); }
+/* payment checklist: traffic lights */
+.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.checklist li { display: flex; gap: 12px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); }
+.checklist li:first-child { border-top: 0; padding-top: 4px; }
+.ck-light { flex: none; width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; }
+.ck-good .ck-light { background: var(--good); }
+.ck-warn .ck-light { background: #e3a008; }
+.ck-bad .ck-light { background: var(--bad); }
 .ck-body { flex: 1; min-width: 0; }
-.ck-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
-.ck-name { font-weight: 600; color: var(--ink); }
-.ck-pct { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
-.ck-bar { height: 6px; border-radius: 3px; background: var(--line); margin: 6px 0 5px; overflow: hidden; }
-.ck-bar span { display: block; height: 100%; background: var(--s1); border-radius: 3px; }
-.ck-sub { margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ck-status { margin: 3px 0 0; font-size: 12.5px; }
+.ck-name { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+.ck-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 4px; }
+.ck-pct { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ck-badge { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.ck-todo { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ck-good .ck-pct, .ck-good .ck-badge, .ck-good .ck-todo { color: var(--good); }
+.ck-warn .ck-pct, .ck-warn .ck-badge, .ck-warn .ck-todo { color: var(--warn); }
+.ck-bad .ck-pct, .ck-bad .ck-badge, .ck-bad .ck-todo { color: var(--bad); }
+.ck-sub { margin: 3px 0 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
