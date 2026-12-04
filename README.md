@@ -11,10 +11,10 @@ Each time the page opens it reads the **P&L** tab of the company Google Sheet li
 - To add a month, add its column pair with the month in the header. Months with no income yet are ignored.
 - If the header row is ever removed, value columns are read in pairs starting from `firstMonth` in `config.js`.
 - **Staff Reimbursement** reads an optional tab named `Reimbursements` (columns: Date, Staff, Category, Description, Amount, Status, Paid date; Status is Pending, Approved, Paid or Rejected).
-- **Payment Tracking** reads an optional tab named `Payments` (columns: Due date, Payee, Category, Invoice #, Amount, Status, Paid date; Status is Unpaid or Paid).
+- **Payment Tracking** reads the `Payment Tracking` tab (columns: 收款人, Invoice #, Amount, Deadline, Paid?, Payment Date, Invoice, Confirmation Sent). Invoice = 有 means on file; Confirmation Sent blank or X means not needed.
 - Until a tab exists, its page shows the columns to add. Tab names are set in `config.js`.
 - **Cost per Dish** reads an optional tab named `Cost per Dish`, one row per ingredient (columns: Dish, Category, Selling price, Ingredient, Quantity, Unit, Cost per unit). A dish is green at or under `dishCostTarget` (30%) food cost, red above.
-- The P&L charts all sit on **Overview**. Chart colours are navy/steel blues; green and red are kept for good and needs-attention figures.
+- The P&L charts all sit on **Overview**. The main area is white and chart marks are navy/steel blues; green and red colour only the numbers (good / needs attention). Green is used only in the sidebar.
 - Charts show the selected year only, with a dashed straight-line trend and a chip giving the average change per month.
 - If Google Sheets can't be reached, the page shows the copy in `snapshot.js` with a notice.
 

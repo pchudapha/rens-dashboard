@@ -8,7 +8,7 @@ window.CONFIG = {
   firstMonth: '2025-01',
   // Optional tabs for the Staff Reimbursement and Payment Tracking pages (matched by tab name).
   reimbursementsTab: 'Reimbursements',
-  paymentsTab: 'Payments',
+  paymentsTab: 'Payment Tracking',
   // Optional recipe tab for the Cost per Dish page, and the food cost % a dish should stay at or under.
   dishTab: 'Cost per Dish',
   dishCostTarget: 30,

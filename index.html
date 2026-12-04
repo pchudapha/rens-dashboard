@@ -82,21 +82,21 @@
         <article class="card span-6">
           <div class="card-head">
             <div><h2 data-i18n="structTitle"></h2><p class="sub" data-i18n="structSub"></p></div>
-            <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span><span data-i18n="cogs"></span></li><li><span class="sw" style="background:var(--s2)"></span><span data-i18n="payroll"></span></li><li><span class="sw" style="background:var(--s3)"></span><span data-i18n="opex"></span></li><li><span class="sw" style="background:var(--good-fill)"></span><span data-i18n="profitWord"></span></li><li><span class="sw sw-trend"></span><span data-i18n="trendLegend"></span></li></ul>
+            <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span><span data-i18n="cogs"></span></li><li><span class="sw" style="background:var(--s2)"></span><span data-i18n="payroll"></span></li><li><span class="sw" style="background:var(--s3)"></span><span data-i18n="opex"></span></li><li><span class="sw" style="background:var(--s4)"></span><span data-i18n="profitWord"></span></li><li><span class="sw sw-trend"></span><span data-i18n="trendLegend"></span></li></ul>
           </div>
           <div class="chart" id="c-structure"></div>
         </article>
         <article class="card span-12">
           <div class="card-head">
             <div><h2 data-i18n="profitTitle"></h2><p class="sub" data-i18n="profitSub"></p></div>
-            <ul class="legend"><li><span class="sw" style="background:var(--good-fill)"></span><span data-i18n="profitWord"></span></li><li><span class="sw" style="background:var(--bad-fill)"></span><span data-i18n="lossWord"></span></li><li><span class="sw sw-trend"></span><span data-i18n="trendLegend"></span></li></ul>
+            <ul class="legend"><li><b class="txt-good">$12K</b><span data-i18n="profitWord"></span></li><li><b class="txt-bad">−$2K</b><span data-i18n="lossWord"></span></li><li><span class="sw sw-trend"></span><span data-i18n="trendLegend"></span></li></ul>
           </div>
           <div class="chart" id="c-profit"></div>
         </article>
         <article class="card span-5">
           <div class="card-head">
             <div><h2 data-i18n="primeTitle"></h2><p class="sub" data-i18n="primeSub"></p></div>
-            <ul class="legend"><li><span class="sw sw-dot good"></span><span data-i18n="okWord"></span></li><li><span class="sw sw-dot bad"></span><span data-i18n="badWord"></span></li><li><span class="sw sw-band"></span><span data-i18n="target"></span></li><li><span class="sw sw-trend"></span><span data-i18n="trendLegend"></span></li></ul>
+            <ul class="legend"><li><b class="txt-good">12.3</b><span data-i18n="okWord"></span></li><li><b class="txt-bad">12.3</b><span data-i18n="badWord"></span></li><li><span class="sw sw-band"></span><span data-i18n="target"></span></li><li><span class="sw sw-trend"></span><span data-i18n="trendLegend"></span></li></ul>
           </div>
           <div class="chart" id="c-prime"></div>
         </article>
@@ -133,7 +133,7 @@
         <article class="card span-7">
           <div class="card-head">
             <div><h2 data-i18n="labourPctTitle"></h2><p class="sub" data-i18n="labourPctSub"></p></div>
-            <ul class="legend"><li><span class="sw sw-dot good"></span><span data-i18n="okWord"></span></li><li><span class="sw sw-dot bad"></span><span data-i18n="badWord"></span></li><li><span class="sw sw-band"></span><span data-i18n="labourBand"></span></li><li><span class="sw sw-trend"></span><span data-i18n="trendLegend"></span></li></ul>
+            <ul class="legend"><li><b class="txt-good">12.3</b><span data-i18n="okWord"></span></li><li><b class="txt-bad">12.3</b><span data-i18n="badWord"></span></li><li><span class="sw sw-band"></span><span data-i18n="labourBand"></span></li><li><span class="sw sw-trend"></span><span data-i18n="trendLegend"></span></li></ul>
           </div>
           <div class="chart" id="c-labour-pct"></div>
         </article>
@@ -171,7 +171,7 @@
           <article class="card span-12">
             <div class="card-head">
               <div><h2 data-i18n="dishChartTitle"></h2><p class="sub" id="dish-chart-sub"></p></div>
-              <ul class="legend"><li><span class="sw" style="background:var(--good-fill)"></span><span data-i18n="okWord"></span></li><li><span class="sw" style="background:var(--bad-fill)"></span><span data-i18n="badWord"></span></li></ul>
+              <ul class="legend"><li><b class="txt-good">12.3</b><span data-i18n="okWord"></span></li><li><b class="txt-bad">12.3</b><span data-i18n="badWord"></span></li></ul>
             </div>
             <div class="chart" id="c-dish"></div>
           </article>
@@ -224,10 +224,7 @@
         <div class="kpis" id="kpis-payments"></div>
         <div class="grid">
           <article class="card span-7">
-            <div class="card-head">
-              <div><h2 data-i18n="payMonthTitle"></h2><p class="sub" data-i18n="payMonthSub"></p></div>
-              <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span><span data-i18n="stPaid"></span></li><li><span class="sw" style="background:var(--s2)"></span><span data-i18n="stUnpaid"></span></li></ul>
-            </div>
+            <div class="card-head"><div><h2 data-i18n="payMonthTitle"></h2><p class="sub" data-i18n="payMonthSub"></p></div></div>
             <div class="chart" id="c-pay-month"></div>
           </article>
           <article class="card span-5">
@@ -237,6 +234,14 @@
           <article class="card span-12">
             <div class="card-head"><div><h2 data-i18n="payOpenTitle"></h2><p class="sub" id="pay-open-sub"></p></div></div>
             <div class="tablewrap"><table class="list" id="t-pay"></table></div>
+          </article>
+          <article class="card span-12">
+            <div class="card-head"><div><h2 data-i18n="followTitle"></h2><p class="sub" id="follow-sub"></p></div></div>
+            <div class="tablewrap"><table class="list" id="t-follow"></table></div>
+          </article>
+          <article class="card span-12">
+            <div class="card-head"><div><h2 data-i18n="paidTitle"></h2><p class="sub" id="paid-sub"></p></div></div>
+            <div class="tablewrap"><table class="list" id="t-paid"></table></div>
           </article>
         </div>
       </div>

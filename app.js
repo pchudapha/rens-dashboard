@@ -124,6 +124,8 @@ function parseDate(v) {
   if (!s) return null;
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return new Date(+m[1], m[2] - 1, +m[3]);
+  m = s.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*\.?[-\s,]+(\d{4})/);
+  if (m && MON3.includes(m[2].toLowerCase())) return new Date(+m[3], MON3.indexOf(m[2].toLowerCase()), +m[1]);
   m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
   if (m) {
     const a = +m[1], b = +m[2], y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
@@ -139,12 +141,17 @@ async function loadTab(name, need) {
   try {
     const parsed = d3.csvParse(await fetchText(gviz(`sheet=${encodeURIComponent(name)}&headers=1`)));
     const keys = parsed.columns.map(norm);
-    if (!need.every((k) => keys.includes(k))) return null;
+    // each need is a column name, or a list of names any one of which will do
+    if (!need.every((k) => [].concat(k).some((a) => keys.includes(a)))) return null;
     return parsed.map((r) => { const o = {}; parsed.columns.forEach((c) => { o[norm(c)] = String(r[c] || '').trim(); }); return o; });
   } catch (e) { return null; }
 }
 const reimbStatus = (v) => { const s = norm(v); return /reject|declin/.test(s) ? 'rejected' : /^(unpaid|not paid)/.test(s) ? 'approved' : /paid/.test(s) ? 'paid' : /approv/.test(s) ? 'approved' : 'pending'; };
-const payStatus = (v) => { const s = norm(v); return /^(unpaid|not paid)/.test(s) ? 'unpaid' : /paid/.test(s) ? 'paid' : 'unpaid'; };
+const payStatus = (v) => { const s = norm(v); return s === 'true' || s === 'yes' || s === '✓' ? 'paid' : /^(unpaid|not paid|false|no)/.test(s) ? 'unpaid' : /paid/.test(s) ? 'paid' : 'unpaid'; };
+// Invoice column: any mark (有, yes, TRUE, ✓) means the invoice is on file; blank, no or 没有 means it is missing
+const hasMark = (v) => { const s = norm(v); return !!s && !/^(false|no|n|没有|無|无|missing|-)$/.test(s); };
+// Confirmation Sent: TRUE = sent, FALSE = not yet; blank or X = not needed for that payee
+const confState = (v) => { const s = norm(v); return s === 'true' || s === 'yes' || s === '✓' ? 'sent' : s === 'false' || s === 'no' ? 'notSent' : 'na'; };
 // one row per ingredient: cost = quantity x cost per unit; selling price and category can sit on any row of the dish
 function shapeDishes(rows) {
   const out = [];
@@ -160,16 +167,17 @@ function shapeDishes(rows) {
 async function loadTabs() {
   const [r, p, d] = await Promise.all([
     loadTab(C.reimbursementsTab, ['date', 'staff', 'amount', 'status']),
-    loadTab(C.paymentsTab, ['due date', 'payee', 'amount', 'status']),
+    loadTab(C.paymentsTab, [['payee', '收款人'], 'amount', ['paid?', 'paid', 'status']]),
     loadTab(C.dishTab, ['dish', 'ingredient', 'quantity', 'cost per unit'])
   ]);
   return {
     dish: d && shapeDishes(d),
     reimb: r && r.map((o) => ({ date: parseDate(o['date']), staff: o['staff'] || '—', cat: o['category'] || '—', desc: o['description'] || '',
       amt: toNum(o['amount']), status: reimbStatus(o['status']), paid: parseDate(pickCol(o, ['paid date', 'date paid'])) })).filter((x) => x.amt && x.date),
-    pay: p && p.map((o) => ({ due: parseDate(o['due date']), payee: o['payee'] || '—', cat: o['category'] || '—',
-      inv: pickCol(o, ['invoice #', 'invoice', 'invoice no', 'invoice no.', 'invoice number']), amt: toNum(o['amount']),
-      status: payStatus(o['status']), paid: parseDate(pickCol(o, ['paid date', 'date paid'])) })).filter((x) => x.amt && x.due)
+    pay: p && p.map((o) => ({ due: parseDate(pickCol(o, ['deadline', 'due date', 'due'])), payee: pickCol(o, ['payee', '收款人']) || '—',
+      inv: pickCol(o, ['invoice #', 'invoice no', 'invoice no.', 'invoice number']), amt: toNum(o['amount']),
+      status: payStatus(pickCol(o, ['paid?', 'paid', 'status'])), paid: parseDate(pickCol(o, ['payment date', 'paid date', 'date paid'])),
+      hasInv: hasMark(o['invoice']), conf: confState(pickCol(o, ['confirmation sent', 'confirmation'])) })).filter((x) => x.amt)
   };
 }
 
@@ -320,20 +328,16 @@ function drawYearSwitch() {
     return b;
   }));
 }
-// value label; tone 'good' / 'bad' draws it as a green / red pill
+// value label; tone 'good' / 'bad' colours the number green / red (the marks themselves stay blue)
 function label(svg, x, y, text, tone, opt = {}) {
   const g = svg.append('g').attr('class', 'lab' + (tone ? ' ' + tone : '')).attr('transform', `translate(${x},${y})${opt.rotate ? ' rotate(-90)' : ''}`);
   const tx = g.append('text').attr('class', 'val').attr('text-anchor', opt.anchor || 'middle').text(text);
-  if (tone) {
-    const b = tx.node().getBBox();
-    if (b.width) g.insert('rect', 'text').attr('x', b.x - 4).attr('y', b.y - 1.5).attr('width', b.width + 8).attr('height', b.height + 3).attr('rx', 4);
-  }
   return g;
 }
 const NARROW = 36;
 // label above a bar (below it when down), turned upright when the bar is too narrow for flat text
 function barLabel(svg, x0, bw, yEdge, text, tone, down = false) {
-  if (bw >= NARROW) return label(svg, x0 + bw / 2, down ? yEdge + 15 : yEdge - (tone ? 8 : 6), text, tone);
+  if (bw >= NARROW) return label(svg, x0 + bw / 2, down ? yEdge + 15 : yEdge - 6, text, tone);
   return label(svg, x0 + bw / 2 + 4, down ? yEdge + 7 : yEdge - 7, text, tone, { rotate: true, anchor: down ? 'end' : 'start' });
 }
 const headroom = (bw) => (bw >= NARROW ? 1.16 : 1.36);
@@ -478,7 +482,7 @@ function drawProfit() {
   yAxis(svg, y, M.l, w - M.r, axisMoney);
   rows.forEach((r) => {
     const d = r.profit >= 0 ? barPath(x(r.m), y(r.profit), x.bandwidth(), y(0)) : barPathDown(x(r.m), y(0), x.bandwidth(), y(r.profit));
-    svg.append('path').attr('d', d).style('fill', r.profit >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)');
+    svg.append('path').attr('d', d).style('fill', 'var(--s1)');
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
   const f = trendLine(svg, x, y, rows, (r) => r.profit);
@@ -486,7 +490,7 @@ function drawProfit() {
   rows.forEach((r) => barLabel(svg, x(r.m), x.bandwidth(), y(r.profit), kShort(r.profit), toneOf(r.profit >= 0), r.profit < 0));
   xAxis(svg, x, H - M.b, t.mShort, every(w, rows.length));
   hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [
-    [r.profit >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)', r.profit >= 0 ? t.profitWord : t.lossWord, money(r.profit)],
+    ['var(--s1)', r.profit >= 0 ? t.profitWord : t.lossWord, money(r.profit)],
     [null, t.ofRevenue, pct(r.profitP)], [null, t.income, money(r.income)], mom(r, (s) => s.profit, 'abs')].filter(Boolean)), hide);
 }
 
@@ -499,7 +503,7 @@ function drawStructure() {
   const y = d3.scaleLinear().domain([0, Math.max(105, d3.max(rows, costP) + 3)]).range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, (v) => v);
   xAxis(svg, x, H - M.b, t.mShort, every(w, rows.length));
-  const colors = { s1: cssVar('--s1'), s2: cssVar('--s2'), s3: cssVar('--s3'), good: cssVar('--good-fill') };
+  const colors = { s1: cssVar('--s1'), s2: cssVar('--s2'), s3: cssVar('--s3'), good: cssVar('--s4') };
   rows.forEach((r) => {
     let acc = 0;
     const segs = [[colors.s1, r.cogsP], [colors.s2, r.payP], [colors.s3, r.opexP]];
@@ -525,7 +529,7 @@ function drawStructure() {
   const f = (v) => '$' + d3.format('.1f')(Math.abs(v));
   hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, `${t.mLabel(r.m)} ${t.per100}`, [
     ['var(--s1)', t.cogs, f(r.cogsP)], ['var(--s2)', t.payroll, f(r.payP)], ['var(--s3)', t.opex, f(r.opexP)],
-    [r.profitP >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)', r.profitP >= 0 ? t.profitWord : t.lossWord, f(r.profitP)],
+    ['var(--s4)', r.profitP >= 0 ? t.profitWord : t.lossWord, f(r.profitP)],
     mom(r, costP, 'pts')].filter(Boolean)), hide);
 }
 
@@ -539,13 +543,13 @@ function pctLine(id, rows, acc, color, band, title, name, tipRows, lowerGood = t
   yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
   xAxis(svg, x, H - M.b, t.mShort, every(w * 0.75, rows.length));
   svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', y(band[1])).attr('height', y(band[0]) - y(band[1])).style('fill', 'var(--band)');
-  svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(band[1])).attr('y2', y(band[1])).style('stroke', 'var(--bad)').attr('stroke-width', 1).attr('stroke-dasharray', '2 3').style('opacity', 0.7);
+  svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(band[1])).attr('y2', y(band[1])).style('stroke', 'var(--muted)').attr('stroke-width', 1).attr('stroke-dasharray', '2 3').style('opacity', 0.7);
   const f = trendLine(svg, x, y, rows, acc);
   trendChip(id, name, f, signPts, -1, 0.15);
   const ok = (r) => (lowerGood ? acc(r) <= band[1] : acc(r) >= band[0]);
   svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.m)).y((r) => y(acc(r)))).style('fill', 'none').style('stroke', color).attr('stroke-width', 2);
   svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.m)).attr('cy', (r) => y(acc(r))).attr('r', 5)
-    .style('fill', (r) => (ok(r) ? 'var(--good-fill)' : 'var(--bad-fill)')).style('stroke', 'var(--surface)').attr('stroke-width', 2);
+    .style('fill', color).style('stroke', 'var(--surface)').attr('stroke-width', 2);
   const step = rows.length > 1 ? x(rows[1].m) - x(rows[0].m) : 99;
   const fmt = step >= 44 ? pct : (v) => d3.format('.0f')(v) + '%';
   rows.forEach((r, i) => {
@@ -559,7 +563,7 @@ function pctLine(id, rows, acc, color, band, title, name, tipRows, lowerGood = t
       const [px] = d3.pointer(ev);
       const r = rows.reduce((a, b) => (Math.abs(x(b.m) - px) < Math.abs(x(a.m) - px) ? b : a));
       cross.attr('x1', x(r.m)).attr('x2', x(r.m)).style('visibility', 'visible');
-      show(ev, t.mLabel(r.m), [[ok(r) ? 'var(--good-fill)' : 'var(--bad-fill)', name, pct(acc(r))], ...tipRows(r), mom(r, acc, 'pts')].filter(Boolean));
+      show(ev, t.mLabel(r.m), [[color, name, pct(acc(r))], ...tipRows(r), mom(r, acc, 'pts')].filter(Boolean));
     })
     .on('pointerleave', () => { cross.style('visibility', 'hidden'); hide(); });
 }
@@ -584,7 +588,7 @@ function drawWaterfall() {
   yAxis(svg, y, M.l, w - M.r, axisMoney);
   steps.forEach((s, i) => {
     const top = y(Math.max(s.y0, s.y1)), bot = y(Math.min(s.y0, s.y1));
-    const fill = s.k === 'neg' ? 'var(--s2)' : s.k === 'end' ? (s.v < 0 ? 'var(--bad-fill)' : 'var(--good-fill)') : 'var(--s1)';
+    const fill = s.k === 'neg' ? 'var(--s2)' : 'var(--s1)';
     svg.append('rect').attr('x', x(i)).attr('width', x.bandwidth()).attr('y', top).attr('height', Math.max(1.5, bot - top)).attr('rx', 3)
       .style('fill', fill).style('fill-opacity', s.k === 'neg' ? 0.75 : 1)
       .on('pointerenter pointermove', (ev) => show(ev, s.l.join(window.I18N.lang === 'zh' ? '' : ' '), [[null, t.amount, money(s.v)], [null, t.ofRevenue, pct(s.v / r.income * 100)]]))
@@ -708,13 +712,13 @@ function drawPerLabour() {
   xAxis(svg, x, H - M.b, t.mShort, every(w, rows.length));
   rows.forEach((r) => svg.append('path').attr('d', barPath(x(r.m), y(r.per), x.bandwidth(), y(0))).style('fill', 'var(--s1)'));
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(goal)).attr('y2', y(goal)).style('stroke', 'var(--good)').attr('stroke-width', 1.25).attr('stroke-dasharray', '2 3');
+  svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(goal)).attr('y2', y(goal)).style('stroke', 'var(--muted)').attr('stroke-width', 1.25).attr('stroke-dasharray', '2 3');
   const f = trendLine(svg, x, y, rows, (r) => r.per);
   trendChip('c-per-labour', t.tn.per, f, (v) => (v < 0 ? '−$' : '+$') + d3.format('.2f')(Math.abs(v)), 1, 0.01);
   rows.forEach((r) => barLabel(svg, x(r.m), x.bandwidth(), y(r.per), '$' + d3.format('.2f')(r.per), toneOf(r.per >= goal)));
   hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => {
     const p = prevMonth(r);
-    show(ev, t.mLabel(r.m), [[r.per >= goal ? 'var(--good-fill)' : 'var(--bad-fill)', t.perLabourTitle, '$' + d3.format('.2f')(r.per)], [null, t.income, money(r.income)], [null, t.payroll, money(r.payroll)],
+    show(ev, t.mLabel(r.m), [['var(--s1)', t.perLabourTitle, '$' + d3.format('.2f')(r.per)], [null, t.income, money(r.income)], [null, t.payroll, money(r.payroll)],
       ...(p ? [[null, t.vsPrev, (r.per >= perOf(p) ? '+$' : '−$') + d3.format('.2f')(Math.abs(r.per - perOf(p)))]] : [])]);
   }, hide);
 }
@@ -784,7 +788,7 @@ function drawDishBars(rows, goal) {
     const yy = 22 + i * rowH, good = d.costP <= goal;
     svg.append('text').attr('class', 'lbl').attr('x', labelW - 10).attr('y', yy + 13).attr('text-anchor', 'end').style('fill', 'var(--ink)').text(d.n);
     svg.append('rect').attr('x', labelW).attr('y', yy + 3).attr('height', 14).attr('rx', 3).attr('width', Math.max(2, x(d.costP) - labelW))
-      .style('fill', good ? 'var(--good-fill)' : 'var(--bad-fill)')
+      .style('fill', 'var(--s1)')
       .on('pointerenter pointermove', (ev) => show(ev, d.n, [[null, t.dishHeads[2], '$' + d3.format(',.2f')(d.price)], [null, t.dishHeads[3], '$' + d3.format(',.2f')(d.cost)],
         [null, t.dishHeads[4], pct(d.costP)], ...d.items.slice().sort((a, b) => b.c - a.c).slice(0, 4).map((it) => [null, '· ' + it.n, '$' + d3.format(',.2f')(it.c)])]))
       .on('pointerleave', hide);
@@ -900,50 +904,73 @@ function drawPayments() {
   const data = tabOrSetup('payments', state.tabs.pay, t.payCols);
   if (!data) return;
   const now = today0();
-  const unpaid = data.filter((r) => r.status === 'unpaid').map((r) => ({ ...r, left: daysFrom(now, r.due) }));
-  const overdue = unpaid.filter((r) => r.left < 0), soon = unpaid.filter((r) => r.left >= 0 && r.left <= 7);
-  const paidY = data.filter((r) => r.status === 'paid' && inYear(r.paid || r.due));
+  const thisMonth = (d) => !!d && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  const unpaid = data.filter((r) => r.status === 'unpaid').map((r) => ({ ...r, left: r.due ? daysFrom(now, r.due) : null }));
+  const overdue = unpaid.filter((r) => r.left !== null && r.left < 0);
+  const paid = data.filter((r) => r.status === 'paid');
+  const paidY = paid.filter((r) => inYear(r.paid || r.due)), paidM = paid.filter((r) => thisMonth(r.paid));
+  const noInv = data.filter((r) => !r.hasInv);
+  const noConf = paid.filter((r) => r.conf === 'notSent');
   kpiCards('kpis-payments', [
-    { label: k.overdue, value: money(sumAmt(overdue)), bad: overdue.length > 0, note: overdue.length ? k.countOldest(overdue.length, -d3.min(overdue, (r) => r.left)) : k.none },
-    { label: k.soon, value: money(sumAmt(soon)), note: k.count(soon.length) },
-    { label: k.unpaid, value: money(sumAmt(unpaid)), note: k.count(unpaid.length) },
-    { label: k.paid(state.year), value: money(sumAmt(paidY)), note: k.count(paidY.length) }
+    { label: k.waiting, value: money(sumAmt(unpaid)), note: k.count(unpaid.length) },
+    { label: k.overdue, value: money(sumAmt(overdue)), tone: overdue.length ? 'bad' : 'good', note: overdue.length ? k.countOldest(overdue.length, -d3.min(overdue, (r) => r.left)) : k.none },
+    { label: k.paidMonth(now.toLocaleDateString(t.htmlLang, { month: 'long', year: 'numeric' })), value: money(sumAmt(paidM)), note: k.count(paidM.length) },
+    { label: k.paid(state.year), value: money(sumAmt(paidY)), note: k.count(paidY.length) },
+    { label: k.noInvoice, value: String(noInv.length), tone: noInv.length ? 'bad' : 'good', note: noInv.length ? money(sumAmt(noInv)) : k.allInvoices },
+    { label: k.noConfirm, value: String(noConf.length), tone: noConf.length ? 'bad' : 'good', note: noConf.length ? money(sumAmt(noConf)) : k.allConfirmed }
   ], '');
-  drawPayMonths(data, now);
+  drawPayMonths(paid);
   document.getElementById('pay-payee-sub').textContent = t.payPayeeSub;
   hbars('c-pay-payee', groupBy(unpaid, 'payee'), 'var(--s2)', t.payPayeeTitle, (o) => [[null, t.total, money(o.v)], [null, t.billsWord, String(o.rows.length)],
     [null, t.nextDue, fmtDate(d3.min(o.rows, (r) => r.due))]]);
-  const list = unpaid.sort((a, b) => a.due - b.due);
+
+  const invCell = (r) => (r.hasInv ? chip('✓ ' + t.invHave, 'good') : chip('✗ ' + t.invMissing, 'bad'));
+  const confCell = (r) => (r.status !== 'paid' ? chip('—', 'muted') : r.conf === 'sent' ? chip('✓ ' + t.confSent, 'good') : r.conf === 'notSent' ? chip('✗ ' + t.confNotSent, 'bad') : chip(t.confNa, 'muted'));
+  const list = unpaid.sort((a, b) => (a.due || Infinity) - (b.due || Infinity));
   const h = t.payHeads;
-  listTable('t-pay', [[h[0], true], [h[1], true], [h[2], true], [h[3], true], [h[4]], [h[5], true]], list.map((r) => [
-    fmtDate(r.due), r.payee, r.cat, r.inv || '—', money(r.amt),
-    r.left < 0 ? chip(t.stOverdue(-r.left), 'bad') : r.left <= 7 ? chip(t.stDueIn(r.left), 'warn') : chip(t.stUpcoming, 'muted')
+  listTable('t-pay', [[h[0], true], [h[1], true], [h[2]], [h[3], true], [h[4], true], [h[5], true]], list.map((r) => [
+    r.payee, r.inv || '—', money(r.amt), fmtDate(r.due),
+    r.left === null ? chip(t.stNoDeadline, 'muted') : r.left < 0 ? chip(t.stOverdue(-r.left), 'bad') : r.left <= 7 ? chip(t.stDueIn(r.left), 'warn') : chip(t.stUpcoming, 'muted'),
+    invCell(r)
   ]), t.payNoneOpen);
   document.getElementById('pay-open-sub').textContent = list.length ? t.payOpenSub(list.length, money(sumAmt(list))) : '';
+
+  // paid bills that still need something: an invoice, or the confirmation email
+  const follow = paid.filter((r) => !r.hasInv || r.conf === 'notSent').sort((a, b) => (b.paid || 0) - (a.paid || 0));
+  const f = t.followHeads;
+  listTable('t-follow', [[f[0], true], [f[1], true], [f[2]], [f[3], true], [f[4], true], [f[5], true]], follow.map((r) => [
+    r.payee, r.inv || '—', money(r.amt), fmtDate(r.paid), invCell(r), confCell(r)
+  ]), t.followNone);
+  document.getElementById('follow-sub').textContent = follow.length ? t.followSub(follow.length, money(sumAmt(follow))) : '';
+
+  // every paid bill, newest first
+  const recent = paid.slice().sort((a, b) => (b.paid || 0) - (a.paid || 0)).slice(0, 15);
+  listTable('t-paid', [[f[0], true], [f[1], true], [f[2]], [f[3], true], [f[4], true], [f[5], true]], recent.map((r) => [
+    r.payee, r.inv || '—', money(r.amt), fmtDate(r.paid), invCell(r), confCell(r)
+  ]), '');
+  document.getElementById('paid-sub').textContent = t.paidSub(Math.min(15, paid.length), paid.length);
 }
-// bills by the month they fall due in the selected year: paid and still unpaid
-function drawPayMonths(data, now) {
+// amount paid each month of the selected year, by payment date
+function drawPayMonths(paid) {
   const t = T(), H = 280, M = { t: 18, r: 8, b: 28, l: 48 };
   const months = d3.range(12).map((k) => `${state.year}-${String(k + 1).padStart(2, '0')}`);
   const rows = months.map((m) => {
-    const rs = data.filter((r) => inYear(r.due) && r.due.getMonth() + 1 === +m.slice(5));
-    return { m, paid: sumAmt(rs.filter((r) => r.status === 'paid')), open: sumAmt(rs.filter((r) => r.status === 'unpaid')), n: rs.length };
+    const rs = paid.filter((r) => inYear(r.paid) && r.paid.getMonth() + 1 === +m.slice(5));
+    return { m, v: sumAmt(rs), n: rs.length };
   });
-  if (!d3.sum(rows, (r) => r.paid + r.open)) return emptyChart('c-pay-month', t.noneThisYear(state.year));
+  if (!d3.sum(rows, (r) => r.v)) return emptyChart('c-pay-month', t.noneThisYear(state.year));
   const { svg, w, show, hide } = frame('c-pay-month', H);
   svg.attr('aria-label', t.payMonthTitle);
   const x = band(rows, M, w, 0.28);
-  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.paid + r.open) * headroom(x.bandwidth())]).nice().range([H - M.b, M.t]);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.v) * headroom(x.bandwidth())]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, axisMoney);
   xAxis(svg, x, H - M.b, t.mShort, every(w, 12));
-  rows.forEach((r) => {
-    if (r.paid) svg.append('path').attr('d', r.open ? `M${x(r.m)},${y(0)}V${y(r.paid)}H${x(r.m) + x.bandwidth()}V${y(0)}Z` : barPath(x(r.m), y(r.paid), x.bandwidth(), y(0))).style('fill', 'var(--s1)');
-    if (r.open) svg.append('path').attr('d', barPath(x(r.m), y(r.paid + r.open), x.bandwidth(), y(r.paid) - (r.paid ? 2 : 0))).style('fill', 'var(--s2)');
+  rows.filter((r) => r.v).forEach((r) => {
+    svg.append('path').attr('d', barPath(x(r.m), y(r.v), x.bandwidth(), y(0))).style('fill', 'var(--s1)');
+    barLabel(svg, x(r.m), x.bandwidth(), y(r.v), kShort(r.v));
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  rows.filter((r) => r.paid + r.open).forEach((r) => barLabel(svg, x(r.m), x.bandwidth(), y(r.paid + r.open), kShort(r.paid + r.open)));
-  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.stPaid, money(r.paid)], ['var(--s2)', t.stUnpaid, money(r.open)],
-    [null, t.billsWord, String(r.n)]]), hide);
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.stPaid, money(r.v)], [null, t.billsWord, String(r.n)]]), hide);
 }
 
 /* ---------- pages ---------- */
