@@ -18,6 +18,17 @@ Each time the page opens it reads the **P&L** tab of the company Google Sheet li
 - Charts show the selected year only, with a dashed straight-line trend and a chip giving the average change per month.
 - If Google Sheets can't be reached, the page shows the copy in `snapshot.js` with a notice.
 
+## Sign-in
+
+Every page and file is behind a login (`middleware.js`, Vercel Routing Middleware). Only `/login` and the logo are public. Phones get a "computer only" notice.
+
+Set these in Vercel → Project → Settings → Environment Variables (Production), then redeploy:
+
+- `AUTH_USERS`: one `username:password` per line (or comma-separated on one line).
+- `AUTH_SECRET`: a long random string (at least 16 characters) that signs the login cookie. Changing it signs everyone out.
+
+Until both are set the site stays locked. To remove someone, delete their line and redeploy. A login lasts 7 days; "Sign out" is at the bottom of the sidebar.
+
 ## Files
 
 | File | Purpose |
@@ -28,6 +39,7 @@ Each time the page opens it reads the **P&L** tab of the company Google Sheet li
 | `i18n.js` | English and Chinese text |
 | `app.js` | Loading, calculations and charts (d3) |
 | `snapshot.js` | Fallback copy of the sheet |
+| `middleware.js` | Login: checks the session cookie before any file is served |
 
 Language: toggle in the top-right corner, or open with `?lang=en` / `?lang=zh`.
 

@@ -354,3 +354,5 @@ details.more[open] > summary { margin-bottom: 12px; }
 .phone-block img { width: 70%; max-width: 260px; height: auto; border-radius: 8px; margin-bottom: 8px; }
 .phone-block p { margin: 0; font-size: 16px; line-height: 1.5; }
 .phone-block .pb-zh { font-size: 15px; opacity: .8; }
+.signout { display: table; margin-top: 10px; color: var(--side-muted); font-size: 12px; text-decoration: none; padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(241, 239, 214, .2); white-space: nowrap; }
+.signout:hover { color: var(--side-ink); border-color: var(--gold); }
