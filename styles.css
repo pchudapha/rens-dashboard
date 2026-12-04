@@ -325,9 +325,11 @@ details.more[open] > summary { margin-bottom: 12px; }
 @media (max-width: 560px) { .staff-tiles { grid-template-columns: repeat(2, 1fr); gap: 8px; } .staff-tile { padding: 12px 10px 10px; } .st-total { font-size: 18px; } .st-n { display: none; } }
 
 /* ren robot: collection card */
-.rob-collect { display: flex; flex-direction: column; gap: 12px; }
+.rob-collect { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; align-items: center; }
+.rc-right { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .rc-top { display: flex; align-items: center; gap: 24px; }
-.rc-ring { flex: none; }
+.rc-ring { display: flex; justify-content: center; }
+.rc-ring svg { max-width: 100%; height: auto; }
 .rc-sum { margin: 0; display: grid; grid-template-columns: auto auto; gap: 6px 18px; }
 .rc-sum dt { font-size: 12.5px; color: var(--muted); }
 .rc-sum dd { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
@@ -342,4 +344,4 @@ details.more[open] > summary { margin-bottom: 12px; }
 .rc-meta { font-size: 11.5px; color: var(--muted); }
 .rc-more, .rc-none { font-size: 12.5px; color: var(--muted); }
 .rc-none { font-weight: 600; }
-@media (max-width: 560px) { .rc-top { gap: 14px; } .rc-ring svg { width: 120px; height: 120px; } }
+@media (max-width: 560px) { .rob-collect { grid-template-columns: 1fr; } .rc-ring svg { width: 150px; } }

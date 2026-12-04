@@ -1605,17 +1605,17 @@ function drawRobotMonths(live, now, H = 300) {
 function drawRobotCollect(live, open, paid, now) {
   const t = T(), el = document.getElementById('c-rob-collect'), all = sumAmt(live), got = sumAmt(paid);
   const share = all ? got / all * 100 : 100;
-  const size = 150, r = size / 2;
+  const size = 190, r = size / 2;
   const top = elx('div', 'rc-top'), ring = elx('div', 'rc-ring');
   const svg = d3.select(ring).append('svg').attr('viewBox', `0 0 ${size} ${size}`).attr('width', size).attr('height', size).attr('role', 'img').attr('aria-label', t.robCollectTitle);
   const g = svg.append('g').attr('transform', `translate(${r},${r})`), arc = d3.arc().innerRadius(r * 0.76).outerRadius(r).cornerRadius(4);
   g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 })).style('fill', 'var(--line)');
   g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 * share / 100 })).style('fill', 'var(--s1)');
-  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).style('font-size', '24px').style('fill', open.length ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(Math.floor(share)) + '%');
-  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 24).text(t.robCollectedWord);
+  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).style('font-size', '30px').style('fill', open.length ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(Math.floor(share)) + '%');
+  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 28).text(t.robCollectedWord);
   const dl = elx('dl', 'rc-sum');
   [[t.robBilled, money(all), ''], [t.robPaidWord, money(got), 'txt-good'], [t.robOpenWord, money(all - got), open.length ? 'txt-bad' : 'txt-good']].forEach(([a, b, c]) => { dl.append(elx('dt', '', a), elx('dd', c, b)); });
-  top.append(ring, dl);
+  top.append(dl);
   const list = elx('ul', 'rc-list');
   if (!open.length) list.appendChild(elx('li', 'rc-none txt-good', '✓ ' + t.robAllPaid));
   open.slice().sort((a, b) => a.date - b.date).slice(0, 6).forEach((r) => {
@@ -1625,7 +1625,9 @@ function drawRobotCollect(live, open, paid, now) {
     li.append(left, right); list.appendChild(li);
   });
   if (open.length > 6) list.appendChild(elx('li', 'rc-more', t.robMore(open.length - 6)));
-  el.replaceChildren(top, elx('p', 'rc-head', t.robWaiting), list);
+  // ring on the left, totals and the waiting list on the right
+  const right = elx('div', 'rc-right'); right.append(top, elx('p', 'rc-head', t.robWaiting), list);
+  el.replaceChildren(ring, right);
 }
 /* ---------- pages ---------- */
 const DRAW = {
