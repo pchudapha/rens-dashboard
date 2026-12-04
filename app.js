@@ -908,8 +908,8 @@ function drawPayments() {
   const unpaid = data.filter((r) => r.status === 'unpaid').map((r) => ({ ...r, left: r.due ? daysFrom(now, r.due) : null }));
   const overdue = unpaid.filter((r) => r.left !== null && r.left < 0);
   // a paid bill with no payment date is counted on its deadline
-  const paid = data.filter((r) => r.status === 'paid').map((r) => ({ ...r, paid: r.paid || r.due }));
-  const paidY = paid.filter((r) => r.paid && r.paid.getFullYear() === yr), paidM = paid.filter((r) => thisMonth(r.paid));
+  const paid = data.filter((r) => r.status === 'paid').map((r) => ({ ...r, paid: r.paid || r.due })).filter((r) => r.paid);
+  const paidY = paid.filter((r) => r.paid.getFullYear() === yr), paidM = paid.filter((r) => thisMonth(r.paid));
   const noInv = data.filter((r) => !r.hasInv);
   const noConf = paid.filter((r) => r.conf === 'notSent');
   kpiCards('kpis-payments', [
@@ -920,84 +920,172 @@ function drawPayments() {
     { label: k.noInvoice, value: String(noInv.length), tone: noInv.length ? 'bad' : 'good', note: noInv.length ? money(sumAmt(noInv)) : k.allInvoices },
     { label: k.noConfirm, value: String(noConf.length), tone: noConf.length ? 'bad' : 'good', note: noConf.length ? money(sumAmt(noConf)) : k.allConfirmed }
   ], '');
-  drawPayMonths(paid, yr);
-  // waiting to pay, grouped by how urgent it is
-  const buckets = [
-    { n: t.bOverdue, rows: overdue, tone: 'bad' },
-    { n: t.bWeek, rows: unpaid.filter((r) => r.left !== null && r.left >= 0 && r.left <= 7), tone: 'warn' },
-    { n: t.bLater, rows: unpaid.filter((r) => r.left !== null && r.left > 7) },
-    { n: t.bNoDate, rows: unpaid.filter((r) => r.left === null) }
-  ].map((b) => ({ ...b, v: sumAmt(b.rows) }));
-  drawBuckets(buckets);
+  // the tracking period runs from the first month with a payment to this month
+  const first = d3.min(paid, (r) => r.paid) || now;
+  const start = new Date(first.getFullYear(), first.getMonth(), 1);
+  document.getElementById('pay-period').textContent = t.payPeriod(fmtMonth(start), fmtMonth(now));
+  const inPeriod = paid.filter((r) => r.paid >= start && r.paid <= endOfMonth(now));
+  drawPayMonths(inPeriod, start, now);
+  drawPayWeeks(inPeriod, start, now);
+  drawUrgency([
+    { n: t.bOverdue, rows: overdue, color: 'var(--s1)', tone: 'bad' },
+    { n: t.bWeek, rows: unpaid.filter((r) => r.left !== null && r.left >= 0 && r.left <= 7), color: 'var(--s2)', tone: 'warn' },
+    { n: t.bLater, rows: unpaid.filter((r) => r.left !== null && r.left > 7), color: 'var(--s3)' },
+    { n: t.bNoDate, rows: unpaid.filter((r) => r.left === null), color: 'var(--s4)' }
+  ].map((b) => ({ ...b, v: sumAmt(b.rows) })));
   hbars('c-pay-payee', groupBy(unpaid, 'payee'), 'var(--s2)', t.payPayeeTitle, (o) => [[null, t.total, money(o.v)], [null, t.billsWord, String(o.rows.length)],
     [null, t.nextDue, fmtDate(d3.min(o.rows, (r) => r.due))]]);
-  drawPaperwork(data, paid);
+  drawRings([
+    { n: t.paperInvoice, done: data.filter((r) => r.hasInv).length, todo: noInv.length, todoName: t.invMissing },
+    { n: t.paperConfirm, done: paid.filter((r) => r.conf === 'sent').length, todo: noConf.length, todoName: t.confNotSent, na: paid.filter((r) => r.conf === 'na').length }
+  ]);
+  drawSupplierMap(inPeriod);
 }
-// amount paid each month of the year, by payment date
-function drawPayMonths(paid, yr) {
+const fmtMonth = (d) => d.toLocaleDateString(T().htmlLang, { month: 'short', year: 'numeric' });
+const endOfMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59);
+const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+// bars: amount paid each month of the tracking period
+function drawPayMonths(paid, start, now) {
   const t = T(), H = 280, M = { t: 18, r: 8, b: 28, l: 48 };
-  document.getElementById('pay-month-title').textContent = t.payMonthTitle(yr);
-  const months = d3.range(12).map((k) => `${yr}-${String(k + 1).padStart(2, '0')}`);
-  const rows = months.map((m) => {
-    const rs = paid.filter((r) => r.paid && r.paid.getFullYear() === yr && r.paid.getMonth() + 1 === +m.slice(5));
-    return { m, v: sumAmt(rs), n: rs.length };
-  });
-  if (!d3.sum(rows, (r) => r.v)) return emptyChart('c-pay-month', t.noneThisYear(yr));
+  const months = [];
+  for (let d = new Date(start); d <= now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(monthKey(d));
+  const rows = months.map((m) => { const rs = paid.filter((r) => monthKey(r.paid) === m); return { m, v: sumAmt(rs), n: rs.length }; });
+  if (!d3.sum(rows, (r) => r.v)) return emptyChart('c-pay-month', t.noneThisYear(now.getFullYear()));
   const { svg, w, show, hide } = frame('c-pay-month', H);
-  svg.attr('aria-label', t.payMonthTitle(yr));
-  const x = band(rows, M, w, 0.28);
+  svg.attr('aria-label', t.payMonthTitle);
+  const x = band(rows, M, w, rows.length < 5 ? 0.42 : 0.28);
   const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.v) * headroom(x.bandwidth())]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, axisMoney);
-  xAxis(svg, x, H - M.b, t.mShort, every(w, 12));
-  rows.filter((r) => r.v).forEach((r) => {
-    svg.append('path').attr('d', barPath(x(r.m), y(r.v), x.bandwidth(), y(0))).style('fill', 'var(--s1)');
-    barLabel(svg, x(r.m), x.bandwidth(), y(r.v), kShort(r.v));
+  xAxis(svg, x, H - M.b, (m) => t.mLabel(m), 1);
+  rows.forEach((r) => {
+    if (r.v > 0) svg.append('path').attr('d', barPath(x(r.m), y(r.v), x.bandwidth(), y(0))).style('fill', 'var(--s1)');
+    barLabel(svg, x(r.m), x.bandwidth(), y(Math.max(0, r.v)), r.v ? moneyK(r.v) : '$0');
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
   hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.stPaid, money(r.v)], [null, t.billsWord, String(r.n)]]), hide);
 }
-function drawBuckets(buckets) {
-  const t = T(), rowH = 52, H = buckets.length * rowH;
+
+// area line: amount paid each week (weeks start on Monday)
+function drawPayWeeks(paid, start, now) {
+  const t = T(), H = 280, M = { t: 26, r: 22, b: 28, l: 48 };
+  const monday = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+  const weeks = [];
+  for (let d = monday(start); d <= now; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7)) weeks.push(d);
+  const rows = weeks.map((wk) => {
+    const end = new Date(wk.getFullYear(), wk.getMonth(), wk.getDate() + 7);
+    const rs = paid.filter((r) => r.paid >= wk && r.paid < end);
+    return { wk, v: sumAmt(rs), n: rs.length };
+  });
+  if (rows.length < 2) return emptyChart('c-pay-week', t.noneThisYear(now.getFullYear()));
+  const { svg, w, show, hide } = frame('c-pay-week', H);
+  svg.attr('aria-label', t.payWeekTitle);
+  const x = d3.scaleTime().domain(d3.extent(rows, (r) => r.wk)).range([M.l + 8, w - M.r]);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.v) * 1.18 || 1]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, axisMoney);
+  // the first week is labelled from the start of the period (e.g. Oct 1 rather than Sep 28)
+  const fmtWk = (d) => (d < start ? start : d).toLocaleDateString(t.htmlLang, { month: 'short', day: 'numeric' });
+  const step = every(w, rows.length * 1.4);
+  svg.append('g').attr('transform', `translate(0,${H - M.b})`)
+    .call(d3.axisBottom(x).tickValues(rows.filter((r, i) => i % step === 0).map((r) => r.wk)).tickSize(0).tickPadding(8).tickFormat(fmtWk))
+    .call((g) => g.select('.domain').remove());
+  svg.append('path').datum(rows).attr('d', d3.area().x((r) => x(r.wk)).y0(y(0)).y1((r) => y(r.v)).curve(d3.curveMonotoneX))
+    .style('fill', 'var(--s2)').style('fill-opacity', 0.16);
+  svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.wk)).y((r) => y(r.v)).curve(d3.curveMonotoneX))
+    .style('fill', 'none').style('stroke', 'var(--s1)').attr('stroke-width', 2);
+  svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.wk)).attr('cy', (r) => y(r.v)).attr('r', 3.5)
+    .style('fill', 'var(--s1)').style('stroke', 'var(--surface)').attr('stroke-width', 1.5);
+  const gap = rows.length > 1 ? x(rows[1].wk) - x(rows[0].wk) : 99;
+  rows.forEach((r, i) => { if (gap >= 34 || i % 2 === 0 || i === rows.length - 1) label(svg, x(r.wk), y(r.v) - 10, kShort(r.v)); });
+  const avg = d3.mean(rows, (r) => r.v);
+  svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(avg)).attr('y2', y(avg)).style('stroke', 'var(--muted)').attr('stroke-dasharray', '3 3');
+  svg.append('text').attr('class', 'lbl').attr('x', M.l + 4).attr('y', y(avg) - 5).attr('text-anchor', 'start').text(t.weekAvg(kShort(avg)));
+  const cross = svg.append('line').attr('y1', M.t).attr('y2', H - M.b).style('stroke', 'var(--axis)').style('visibility', 'hidden');
+  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', M.t).attr('height', H - M.t - M.b).style('fill', 'transparent')
+    .on('pointerenter pointermove', (ev) => {
+      const [px] = d3.pointer(ev);
+      const r = rows.reduce((a, b) => (Math.abs(x(b.wk) - px) < Math.abs(x(a.wk) - px) ? b : a));
+      cross.attr('x1', x(r.wk)).attr('x2', x(r.wk)).style('visibility', 'visible');
+      show(ev, t.weekOf(fmtWk(r.wk)), [['var(--s1)', t.stPaid, money(r.v)], [null, t.billsWord, String(r.n)]]);
+    })
+    .on('pointerleave', () => { cross.style('visibility', 'hidden'); hide(); });
+}
+
+// donut: what is waiting to be paid, split by urgency; total in the middle
+function drawUrgency(parts) {
+  const t = T(), el = document.getElementById('c-pay-bucket');
+  const all = d3.sum(parts, (p) => p.v);
+  if (!all) return emptyChart('c-pay-bucket', t.payNoneOpen);
+  const size = Math.min(210, el.clientWidth), H = size + 8 + parts.length * 26;
   const { svg, w, show, hide } = frame('c-pay-bucket', H);
   svg.attr('aria-label', t.payBucketTitle);
-  const x = d3.scaleLinear().domain([0, d3.max(buckets, (b) => b.v) || 1]).range([0, w * 0.62]);
-  buckets.forEach((b, i) => {
-    const g = svg.append('g').attr('transform', `translate(0,${i * rowH})`);
-    g.append('text').attr('class', 'lbl').attr('y', 14).style('fill', 'var(--ink)').text(`${b.n} · ${t.payKpi.count(b.rows.length)}`);
-    g.append('rect').attr('y', 22).attr('height', 16).attr('rx', 3).attr('width', Math.max(2, x(b.v))).style('fill', 'var(--s1)')
-      .on('pointerenter pointermove', (ev) => show(ev, b.n, [[null, t.total, money(b.v)], [null, t.billsWord, String(b.rows.length)]])).on('pointerleave', hide);
-    const lab = g.append('text').attr('class', 'val').attr('x', Math.max(2, x(b.v)) + 8).attr('y', 35).text(money(b.v));
-    if (b.tone === 'bad' && b.v) lab.style('fill', 'var(--bad)');
-    if (b.tone === 'warn' && b.v) lab.style('fill', 'var(--warn)');
+  const r = size / 2, g = svg.append('g').attr('transform', `translate(${w / 2},${r + 4})`);
+  const pie = d3.pie().sort(null).value((p) => p.v).padAngle(0.012);
+  g.selectAll('path').data(pie(parts)).join('path').attr('d', d3.arc().innerRadius(r * 0.62).outerRadius(r).cornerRadius(3))
+    .style('fill', (d) => d.data.color)
+    .on('pointerenter pointermove', (ev, d) => show(ev, d.data.n, [[d.data.color, t.total, money(d.data.v)], [null, t.billsWord, String(d.data.rows.length)], [null, '%', pct(d.data.v / all * 100)]]))
+    .on('pointerleave', hide);
+  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).text(moneyK(all));
+  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 24).text(t.payKpi.waiting);
+  parts.forEach((p, i) => {
+    const yy = size + 26 + i * 26, row = svg.append('g').attr('transform', `translate(${Math.max(0, w / 2 - 130)},${yy})`);
+    row.append('rect').attr('y', -10).attr('width', 10).attr('height', 10).attr('rx', 2).style('fill', p.color);
+    row.append('text').attr('class', 'lbl').attr('x', 18).style('fill', 'var(--ink)').text(`${p.n} (${p.rows.length})`);
+    const v = row.append('text').attr('class', 'val').attr('x', 260).attr('text-anchor', 'end').text(money(p.v));
+    if (p.v && p.tone) v.style('fill', `var(--${p.tone})`);
   });
 }
-// paperwork: share of bills with an invoice on file, and of paid bills with the confirmation sent
-function drawPaperwork(data, paid) {
-  const t = T();
-  const rows = [
-    { n: t.paperInvoice, parts: [[t.invHave, data.filter((r) => r.hasInv).length, 'var(--s1)', 'good'], [t.invMissing, data.filter((r) => !r.hasInv).length, 'var(--s3)', 'bad']] },
-    { n: t.paperConfirm, parts: [[t.confSent, paid.filter((r) => r.conf === 'sent').length, 'var(--s1)', 'good'], [t.confNotSent, paid.filter((r) => r.conf === 'notSent').length, 'var(--s3)', 'bad'],
-      [t.confNa, paid.filter((r) => r.conf === 'na').length, 'var(--s4)', null]] }
-  ];
-  const rowH = 78, H = rows.length * rowH;
+
+// progress rings: share of bills with the invoice on file / confirmation sent
+function drawRings(items) {
+  const t = T(), el = document.getElementById('c-pay-paper');
+  const w0 = el.clientWidth, size = Math.min(150, (w0 - 24) / 2), H = size + 74;
   const { svg, w, show, hide } = frame('c-pay-paper', H);
   svg.attr('aria-label', t.paperTitle);
-  rows.forEach((row, i) => {
-    const all = d3.sum(row.parts, (p) => p[1]) || 1;
-    const g = svg.append('g').attr('transform', `translate(0,${i * rowH})`);
-    g.append('text').attr('class', 'lbl').attr('y', 14).style('fill', 'var(--ink)').style('font-weight', 600).text(row.n);
-    let acc = 0;
-    row.parts.forEach(([name, n, color]) => {
-      const x0 = acc / all * w, wd = n / all * w;
-      if (wd > 0) g.append('rect').attr('x', x0 + (acc ? 1 : 0)).attr('y', 22).attr('height', 18).attr('width', Math.max(0, wd - (acc ? 1 : 0))).style('fill', color)
-        .on('pointerenter pointermove', (ev) => show(ev, `${row.n} · ${name}`, [[color, t.billsWord, String(n)], [null, '%', pct(n / all * 100)]])).on('pointerleave', hide);
-      acc += n;
-    });
-    const tx = g.append('text').attr('class', 'val').attr('y', 60);
-    row.parts.forEach(([name, n, , tone], j) => {
-      tx.append('tspan').attr('dx', j ? 14 : 0).style('fill', tone && n ? `var(--${tone})` : 'var(--ink)').text(`${name} ${n}`);
-      tx.append('tspan').attr('class', 'lbl').attr('dx', 4).text(`(${d3.format('.0f')(n / all * 100)}%)`);
-    });
+  items.forEach((it, i) => {
+    const need = it.done + it.todo, share = need ? it.done / need : 1;
+    const cx = (w / items.length) * (i + 0.5), r = size / 2;
+    const g = svg.append('g').attr('transform', `translate(${cx},${r + 4})`);
+    const arc = d3.arc().innerRadius(r * 0.78).outerRadius(r).startAngle(0).cornerRadius(r);
+    g.append('path').attr('d', arc.endAngle(2 * Math.PI)()).style('fill', 'var(--line)');
+    g.append('path').attr('d', arc.endAngle(2 * Math.PI * share)()).style('fill', 'var(--s1)')
+      .on('pointerenter pointermove', (ev) => show(ev, it.n, [['var(--s1)', t.paperDone, String(it.done)], [null, it.todoName, String(it.todo)], ...(it.na ? [[null, t.confNa, String(it.na)]] : [])]))
+      .on('pointerleave', hide);
+    g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 9).style('fill', it.todo ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(share * 100) + '%');
+    svg.append('text').attr('class', 'lbl').attr('x', cx).attr('y', size + 26).attr('text-anchor', 'middle').style('fill', 'var(--ink)').style('font-weight', 600).text(it.n);
+    const tx = svg.append('text').attr('class', 'val').attr('x', cx).attr('y', size + 46).attr('text-anchor', 'middle');
+    tx.append('tspan').style('fill', it.todo ? 'var(--bad)' : 'var(--good)').text(it.todo ? `${it.todoName} ${it.todo}` : t.paperAllDone);
+    if (it.na) svg.append('text').attr('class', 'lbl').attr('x', cx).attr('y', size + 64).attr('text-anchor', 'middle').text(`${t.confNa} ${it.na}`);
+  });
+}
+
+// treemap: who the money went to over the tracking period
+function drawSupplierMap(paid) {
+  const t = T();
+  const groups = groupBy(paid.filter((r) => r.amt > 0), 'payee').sort((a, b) => b.v - a.v);
+  if (!groups.length) return emptyChart('c-pay-map', t.payNoneOpen);
+  const top = groups.slice(0, 11), rest = groups.slice(11);
+  if (rest.length) top.push({ n: t.others(rest.length), v: d3.sum(rest, (g) => g.v), rows: rest.flatMap((g) => g.rows) });
+  const el = document.getElementById('c-pay-map'), H = el.clientWidth < 600 ? 420 : 300;
+  const { svg, w, show, hide } = frame('c-pay-map', H);
+  svg.attr('aria-label', t.payMapTitle);
+  const all = d3.sum(top, (g) => g.v);
+  const root = d3.hierarchy({ children: top }).sum((d) => d.v || 0).sort((a, b) => b.value - a.value);
+  d3.treemap().size([w, H]).paddingInner(3).round(true)(root);
+  const ramp = d3.interpolateRgb(cssVar('--heat-lo'), cssVar('--heat-hi'));
+  const maxV = top[0].v;
+  root.leaves().forEach((lf) => {
+    const d = lf.data, cw = lf.x1 - lf.x0, ch = lf.y1 - lf.y0, fill = ramp(0.25 + 0.75 * (d.v / maxV));
+    const g = svg.append('g').attr('transform', `translate(${lf.x0},${lf.y0})`);
+    g.append('rect').attr('width', cw).attr('height', ch).attr('rx', 4).style('fill', fill)
+      .on('pointerenter pointermove', (ev) => show(ev, d.n, [[null, t.stPaid, money(d.v)], [null, '%', pct(d.v / all * 100)], [null, t.billsWord, String(d.rows.length)]]))
+      .on('pointerleave', hide);
+    if (cw > 70 && ch > 38) {
+      const ink = inkOn(fill);
+      const name = d.n.length * 6.6 > cw - 16 ? d.n.slice(0, Math.max(3, Math.floor((cw - 16) / 6.6) - 1)) + '…' : d.n;
+      g.append('text').attr('class', 'tm-name').attr('x', 8).attr('y', 18).style('fill', ink).text(name);
+      g.append('text').attr('class', 'tm-val').attr('x', 8).attr('y', 34).style('fill', ink).text(`${moneyK(d.v)} · ${d3.format('.0f')(d.v / all * 100)}%`);
+    }
   });
 }
 
