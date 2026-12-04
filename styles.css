@@ -346,3 +346,11 @@ details.more[open] > summary { margin-bottom: 12px; }
 /* legend: a coloured dot stands for 'numbers in this colour' */
 .legend b.dot { font-size: 14px; line-height: 1; }
 .legend i.sw-budget { width: 16px; height: 0; border-top: 2px dashed var(--ink); display: inline-block; }
+
+/* phones are blocked: only the notice shows, nothing else loads */
+.phone-block { display: none; }
+.phone-blocked body > :not(.phone-block) { display: none !important; }
+.phone-blocked .phone-block { display: flex; min-height: 100vh; min-height: 100dvh; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px 24px; text-align: center; background: #12281c; color: #f1efd6; }
+.phone-block img { width: 70%; max-width: 260px; height: auto; border-radius: 8px; margin-bottom: 8px; }
+.phone-block p { margin: 0; font-size: 16px; line-height: 1.5; }
+.phone-block .pb-zh { font-size: 15px; opacity: .8; }

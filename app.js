@@ -1667,5 +1667,5 @@ new ResizeObserver(() => {
   if (Math.abs(w - lastW) > 4) { lastW = w; if (S.length) render(); }
 }).observe(document.querySelector('.main'));
 
-applyStatic();
-load().then(render);
+// on a phone nothing is drawn and the sheet is never fetched
+if (!window.IS_PHONE) { applyStatic(); load().then(render); }

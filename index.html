@@ -11,8 +11,19 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="styles.css">
+<script>
+  // phones are not allowed: a phone browser, or a small touch screen (also catches "request desktop site")
+  window.IS_PHONE = /iPhone|iPod|Android.*Mobile|Windows Phone|BlackBerry|Opera Mini|IEMobile|Mobile Safari/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 600);
+  if (window.IS_PHONE) document.documentElement.classList.add('phone-blocked');
+</script>
 </head>
 <body>
+<div class="phone-block" role="alert">
+  <img src="logo.webp" alt="Rens Cafe &amp; Bistro" width="640" height="389">
+  <p class="pb-en">This dashboard is available on a computer only.</p>
+  <p class="pb-zh">此仪表板仅限在电脑上使用。</p>
+</div>
 <div class="app">
   <aside class="side">
     <div class="brand">
