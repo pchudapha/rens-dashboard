@@ -290,20 +290,30 @@ details.more[open] > summary { margin-bottom: 12px; }
 .payback { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .payback li { padding: 10px 0; border-top: 1px solid var(--line); }
 .payback li:first-child { border-top: 0; padding-top: 2px; }
-.pb-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
-.pb-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.pb-good .pb-dot { background: var(--good); } .pb-bad .pb-dot { background: var(--bad); }
-.pb-name { font-weight: 600; color: var(--ink); }
-.pb-status { margin-left: auto; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.pb-good .pb-status { color: var(--good); } .pb-bad .pb-status { color: var(--bad); }
-.pb-sum { margin: 0; display: grid; grid-template-columns: auto auto; gap: 6px 16px; align-content: center; justify-content: start; }
-.pb-sum dt { font-size: 12.5px; color: var(--muted); }
-.pb-sum dd { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
-.pb-sum dd.txt-good { color: var(--good); } .pb-sum dd.txt-bad { color: var(--bad); }
-.pb-wrap { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 20px; }
-.pb-ring { display: flex; justify-content: center; }
-.pb-right { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-.pb-table .pb-name2 { display: block; font-size: 11.5px; color: var(--muted); font-weight: 400; }
-.pb-table .pb-age { display: block; font-size: 11.5px; font-weight: 400; }
-.pb-table th, .pb-table td { padding-left: 6px; padding-right: 6px; }
-@media (max-width: 560px) { .pb-wrap { grid-template-columns: 1fr; } }
+/* staff reimbursement */
+.legend .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.staff-tiles { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.staff-tile { border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
+.st-head { display: flex; align-items: center; gap: 8px; }
+.st-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--s1); color: var(--surface); font-weight: 700; font-size: 13px; flex: none; }
+.st-name { font-weight: 600; color: var(--ink); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-n { margin-left: auto; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.st-total { margin: 2px 0 0; font-size: 22px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.st-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); gap: 1px; }
+.st-bar span { min-width: 2px; }
+.st-mostly { margin: 0; font-size: 12px; color: var(--muted); }
+.st-status, .st-warn { margin: 0; font-size: 12.5px; font-weight: 600; }
+.st-status { padding-top: 8px; border-top: 1px solid var(--line); margin-top: auto; }
+.check-rings { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.cr { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.cr svg { flex: none; }
+.cr-pct { font-size: 18px; font-weight: 700; fill: var(--ink); }
+.cr-good .cr-pct { fill: var(--good); } .cr-warn .cr-pct { fill: var(--warn); } .cr-bad .cr-pct { fill: var(--bad); }
+.cr-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cr-name { margin: 0; font-weight: 600; color: var(--ink); font-size: 14px; }
+.cr-of { margin: 0; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cr-row { margin: 2px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; }
+.cr-todo { color: var(--muted); }
+.cr-warn .cr-todo { color: var(--warn); } .cr-bad .cr-todo { color: var(--bad); }
+@media (max-width: 900px) { .check-rings { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .staff-tiles { grid-template-columns: repeat(2, 1fr); gap: 8px; } .staff-tile { padding: 12px 10px 10px; } .st-total { font-size: 18px; } .st-n { display: none; } }
