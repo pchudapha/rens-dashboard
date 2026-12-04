@@ -822,15 +822,15 @@ function drawDish() {
     { label: k.over(goal), value: String(over.length), tone: toneOf(!over.length), note: over.length ? over.slice(0, 2).map((d) => d.n).join(', ') : k.allGood },
     { label: k.profit, value: priced.length ? money2(d3.mean(priced, (d) => d.price - d.costD)) : '—', note: k.profitNote }
   ], '');
+  drawDishProfit(priced);
+  document.getElementById('dish-over-sub').textContent = t.dishOverSub(goal);
+  drawDishOver(over, goal);
   document.getElementById('dish-status-sub').textContent = t.dishStatusSub(goal);
   drawDishStatus([
     { n: t.dishOkLbl(goal), rows: ok, color: 'var(--s1)', tone: 'good' },
     { n: t.dishOverLbl(goal), rows: over, color: 'var(--s2)', tone: 'bad' },
     { n: t.dishNoPrice, rows: noPrice, color: 'var(--s4)' }
-  ], priced.length);
-  drawDishProfit(priced);
-  document.getElementById('dish-over-sub').textContent = t.dishOverSub(goal);
-  drawDishOver(over, goal);
+  ], priced.length, fillTo('c-dish-status', 'c-dish-over', 300));
   document.getElementById('dish-spread-sub').textContent = t.dishSpreadSub(goal);
   drawDishSpread(priced, goal, fillTo('c-dish-spread', 'c-dish-profit', 260));
   document.querySelectorAll('#dish details.more').forEach((d) => { d.open = false; });
@@ -873,23 +873,25 @@ function fillTo(id, ref, min) {
   return same ? Math.max(min, Math.round(b.getBoundingClientRect().bottom - a.getBoundingClientRect().top)) : min;
 }
 // donut: how many priced dishes are on target
-function drawDishStatus(parts, pricedN) {
+function drawDishStatus(parts, pricedN, fullH = 300) {
   const t = T(), id = 'c-dish-status', el = document.getElementById(id);
   parts = parts.filter((p) => p.rows.length);
-  const size = Math.min(200, el.clientWidth), H = size + 12 + parts.length * 26;
+  const legendH = 24 + parts.length * 28;
+  const size = Math.max(180, Math.min(el.clientWidth - 20, fullH - legendH - 8, 340)), H = Math.max(fullH, size + 8 + legendH);
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', t.dishStatusTitle);
   const all = d3.sum(parts, (p) => p.rows.length);
-  const r = size / 2, g = svg.append('g').attr('transform', `translate(${w / 2},${r + 4})`);
+  const top0 = Math.max(4, (H - size - legendH) / 2);
+  const r = size / 2, g = svg.append('g').attr('transform', `translate(${w / 2},${top0 + r})`);
   g.selectAll('path').data(d3.pie().sort(null).value((p) => p.rows.length).padAngle(0.015)(parts)).join('path')
     .attr('d', d3.arc().innerRadius(r * 0.62).outerRadius(r).cornerRadius(3)).style('fill', (d) => d.data.color)
     .on('pointerenter pointermove', (ev, d) => show(ev, d.data.n, [[d.data.color, t.dishWord, t.dishCount(d.data.rows.length)], [null, t.shareWord, pct(d.data.rows.length / all * 100)]]))
     .on('pointerleave', hide);
   const okN = parts[0] && parts[0].tone === 'good' ? parts[0].rows.length : 0;
-  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).text(`${okN}/${pricedN}`);
-  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 24).text(t.dishOnTargetWord);
+  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 6).style('font-size', size > 240 ? '34px' : null).text(`${okN}/${pricedN}`);
+  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', size > 240 ? 32 : 24).text(t.dishOnTargetWord);
   parts.forEach((p, i) => {
-    const row = svg.append('g').attr('transform', `translate(${Math.max(0, w / 2 - 120)},${size + 30 + i * 26})`);
+    const row = svg.append('g').attr('transform', `translate(${Math.max(0, w / 2 - 120)},${top0 + size + 30 + i * 28})`);
     row.append('rect').attr('y', -10).attr('width', 10).attr('height', 10).attr('rx', 2).style('fill', p.color);
     row.append('text').attr('class', 'lbl').attr('x', 18).style('fill', 'var(--ink)').text(p.n);
     const v = row.append('text').attr('class', 'val').attr('x', 240).attr('text-anchor', 'end').text(t.dishCount(p.rows.length));

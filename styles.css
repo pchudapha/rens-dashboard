@@ -239,7 +239,7 @@ details.more > summary h2::before { content: '▸'; display: inline-block; margi
 details.more[open] > summary h2::before { transform: rotate(90deg); }
 details.more[open] > summary { margin-bottom: 12px; }
 /* dishes to review: tiles */
-.dish-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.dish-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 8px; }
 .dish-tile { border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--surface); cursor: default; }
 .dish-tile:hover { border-color: var(--s3); }
 .dt-name { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.25; min-height: 2.5em; }
