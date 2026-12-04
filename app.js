@@ -1040,7 +1040,7 @@ function drawDishSpread(rows, goal, H = 260) {
 }
 
 /* ---------- weekly budget (waiting for data) ---------- */
-// Purchase budget from the P&L: average monthly sales this year x target % = monthly budget.
+// Purchase budget from the P&L: average monthly FOOD sales this year (drinks left out) x target % = monthly budget.
 // Purchases are recorded daily, so the monthly budget is spread over the days of each month (daily budget = monthly / days in month),
 // and a week's budget is the sum of its days. Weeks start on Monday.
 const daysIn = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
@@ -1049,7 +1049,7 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 function drawBudget() {
   const t = T(), b = t.bg, goal = C.purchaseTarget, y = YEARS[YEARS.length - 1], rows = yearRows(y);
   if (!rows.length) return;
-  const n = rows.length, sales = d3.sum(rows, (r) => r.income), cogs = d3.sum(rows, (r) => r.cogs);
+  const n = rows.length, sales = d3.sum(rows, (r) => r.food), cogs = d3.sum(rows, (r) => r.cogs);
   const avgM = sales / n, mBudget = avgM * goal / 100, cogsP = sales ? cogs / sales * 100 : 0, avgCogs = cogs / n;
   const dayBudget = (d) => mBudget / daysIn(d);
   const now = today0(), wk0 = weekStart(now);
@@ -1142,7 +1142,7 @@ function drawBudgetMock(days, dayBudget, wkBudget, cats, now, rangeTxt) {
 // each month: purchases as a bar, the budget (target % of that month's sales) as a dashed mark
 function drawBudgetMonths(rows, goal, H = 300) {
   const t = T(), b = t.bg, id = 'c-bg-month', M = { t: 22, r: 8, b: 28, l: 48 };
-  const data = rows.map((r) => ({ ...r, bud: r.income * goal / 100 }));
+  const data = rows.map((r) => ({ ...r, bud: r.food * goal / 100 }));
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', t.bgMonthTitle);
   const x = band(data, M, w, 0.3);
@@ -1155,7 +1155,7 @@ function drawBudgetMonths(rows, goal, H = 300) {
     barLabel(svg, x(r.m), x.bandwidth(), Math.min(y(r.cogs), y(r.bud)), kShort(r.cogs), toneOf(r.cogs <= r.bud));
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [[null, t.income, money(r.income)], ['var(--s1)', b.actualM, money(r.cogs)],
+  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [[null, t.food, money(r.food)], ['var(--s1)', b.actualM, money(r.cogs)],
     [null, b.budgetM(goal), money(r.bud)], [null, r.cogs > r.bud ? b.overBy : b.underBy, money(Math.abs(r.cogs - r.bud))]]), hide);
 }
 
