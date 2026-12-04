@@ -117,12 +117,23 @@
 
     <!-- WEEKLY BUDGET -->
     <section class="page" id="budget" hidden>
-      <div class="card empty-state">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>
-        <h2 data-i18n="budgetTitle"></h2>
-        <p data-i18n="budgetBody"></p>
-        <div class="tablewrap"><table class="spec"><thead><tr><th data-i18n="budgetColHead"></th><th data-i18n="budgetExHead"></th></tr></thead><tbody id="budget-cols"></tbody></table></div>
-        <p class="sub" data-i18n="budgetNext"></p>
+      <div class="kpis" id="kpis-budget"></div>
+      <div class="grid">
+        <article class="card span-12">
+          <div class="card-head"><div><h2 data-i18n="bgHowTitle"></h2><p class="sub" id="bg-how-sub"></p></div></div>
+          <ol class="calc" id="bg-calc"></ol>
+        </article>
+        <article class="card span-7">
+          <div class="card-head">
+            <div><h2 data-i18n="bgMonthTitle"></h2><p class="sub" id="bg-month-sub"></p></div>
+            <ul class="legend"><li><i class="sw" style="background:var(--s1)"></i><span data-i18n="bgActualWord"></span></li><li><i class="sw-budget"></i><span data-i18n="bgBudgetWord"></span></li><li><b class="txt-good">12</b><span data-i18n="bgWithin"></span></li><li><b class="txt-bad">12</b><span data-i18n="bgOver"></span></li></ul>
+          </div>
+          <div class="chart" id="c-bg-month"></div>
+        </article>
+        <article class="card span-5">
+          <div class="card-head"><div><h2 data-i18n="bgCatTitle"></h2><p class="sub" data-i18n="bgCatSub"></p></div></div>
+          <div class="tablewrap"><table class="list" id="t-bg-cat"></table></div>
+        </article>
       </div>
     </section>
 

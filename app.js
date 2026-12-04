@@ -979,7 +979,55 @@ function drawDishSpread(rows, goal, H = 260) {
 }
 
 /* ---------- weekly budget (waiting for data) ---------- */
-function drawBudget() { fillCols('budget-cols', T().budgetCols); }
+// Weekly purchasing budget from the P&L: average monthly sales this year x 12 / 52 = weekly sales; x target % = what can be bought each week
+const WEEKS_PER_MONTH = 52 / 12;
+function drawBudget() {
+  const t = T(), b = t.bg, goal = C.purchaseTarget, y = YEARS[YEARS.length - 1], rows = yearRows(y);
+  if (!rows.length) return;
+  const n = rows.length, sales = d3.sum(rows, (r) => r.income), cogs = d3.sum(rows, (r) => r.cogs);
+  const avgM = sales / n, wkSales = avgM / WEEKS_PER_MONTH, wkBudget = wkSales * goal / 100;
+  const wkActual = cogs / n / WEEKS_PER_MONTH, gap = wkActual - wkBudget, cogsP = sales ? cogs / sales * 100 : 0;
+  const period = t.period(rows.map((r) => r.m));
+  kpiCards('kpis-budget', [
+    { label: b.kAvg, value: money(avgM), note: b.kAvgNote(period) },
+    { label: b.kBudget, value: money(wkBudget), note: b.kBudgetNote(goal) },
+    { label: b.kActual, value: money(wkActual), tone: toneOf(gap <= 0), sub: gap > 0 ? b.over(money(gap)) : b.under(money(-gap)), note: b.kActualNote },
+    { label: b.kPct, value: pct(cogsP), tone: toneOf(cogsP <= goal), note: b.kPctNote(goal) }
+  ], '');
+  document.getElementById('bg-how-sub').textContent = b.howSub(period);
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  document.getElementById('bg-calc').replaceChildren(...[
+    [b.s1, money(avgM), b.s1how(n)], [b.s2, money(wkSales), b.s2how], [b.s3, money(wkBudget), b.s3how(goal), true], [b.s4, money(wkBudget * WEEKS_PER_MONTH), b.s4how]
+  ].map(([l, v, how, fin]) => { const li = mk('li', fin ? 'c-final' : ''); li.append(mk('span', 'c-lbl', l), mk('span', 'c-val', v), mk('span', 'c-how', how)); return li; }));
+  // weekly budget shared out by this year's purchase mix
+  const cats = LINES.filter((l) => l.s === 'COGS').map((l) => ({ n: item(l.n), v: d3.sum(rows, (r) => l.v[r.i]) })).filter((c) => c.v > 0).sort((a, b) => b.v - a.v);
+  const tot = d3.sum(cats, (c) => c.v);
+  listTable('t-bg-cat', [[b.cHeads[0], true], [b.cHeads[1]], [b.cHeads[2]], [b.cHeads[3]]], cats.map((c) => {
+    const share = c.v / tot;
+    return [c.n, pct(share * 100), [money(wkBudget * share), 'strong'], money(wkBudget * share * WEEKS_PER_MONTH)];
+  }).concat([[b.total, '100%', [money(wkBudget), 'strong'], [money(wkBudget * WEEKS_PER_MONTH), 'strong']]]), '');
+  document.getElementById('bg-month-sub').textContent = b.monthSub(goal);
+  drawBudgetMonths(rows, goal, fillTo('c-bg-month', 't-bg-cat', 300));
+}
+// each month: purchases as a bar, the budget (target % of that month's sales) as a dashed mark
+function drawBudgetMonths(rows, goal, H = 300) {
+  const t = T(), b = t.bg, id = 'c-bg-month', M = { t: 22, r: 8, b: 28, l: 48 };
+  const data = rows.map((r) => ({ ...r, bud: r.income * goal / 100 }));
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', t.bgMonthTitle);
+  const x = band(data, M, w, 0.3);
+  const y = d3.scaleLinear().domain([0, d3.max(data, (r) => Math.max(r.cogs, r.bud)) * headroom(x.bandwidth())]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, axisMoney);
+  xAxis(svg, x, H - M.b, t.mShort, every(w, data.length));
+  data.forEach((r) => {
+    svg.append('path').attr('d', barPath(x(r.m), y(r.cogs), x.bandwidth(), y(0))).style('fill', 'var(--s1)');
+    svg.append('line').attr('x1', x(r.m) - 4).attr('x2', x(r.m) + x.bandwidth() + 4).attr('y1', y(r.bud)).attr('y2', y(r.bud)).style('stroke', 'var(--ink)').style('stroke-width', 2).attr('stroke-dasharray', '5 3');
+    barLabel(svg, x(r.m), x.bandwidth(), Math.min(y(r.cogs), y(r.bud)), kShort(r.cogs), toneOf(r.cogs <= r.bud));
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [[null, t.income, money(r.income)], ['var(--s1)', b.actualM, money(r.cogs)],
+    [null, b.budgetM(goal), money(r.bud)], [null, r.cogs > r.bud ? b.overBy : b.underBy, money(Math.abs(r.cogs - r.bud))], [null, b.perWeek, money(r.cogs / WEEKS_PER_MONTH)]]), hide);
+}
 
 /* ---------- staff reimbursement & payment tracking ---------- */
 const sumAmt = (rows) => d3.sum(rows, (r) => r.amt);

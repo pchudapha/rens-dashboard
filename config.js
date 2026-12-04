@@ -14,6 +14,8 @@ window.CONFIG = {
   dishTab: 'Cost',
   dishGid: '1689992807',
   dishCostTarget: 25,
+  // Weekly Budget page: purchases (cost of goods sold) should stay at this % of sales.
+  purchaseTarget: 25,
   // Prime cost reference band (% of income) used across the dashboard.
   primeTarget: [60, 65],
   // Labour cost reference band (% of income) on the Labour & Payroll page.
