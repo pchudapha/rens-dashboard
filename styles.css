@@ -175,6 +175,8 @@ table.spec td:first-child { font-weight: 500; }
 .trend.flat { color: var(--muted); }
 .trend-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .6; fill: none; pointer-events: none; }
 .sw-trend { width: 16px; height: 0; border-top: 2px dashed var(--ink); border-radius: 0; opacity: .7; }
+.sw-trend-prev { border-top-color: var(--s2); opacity: 1; }
+.trend-line.trend-prev { stroke: var(--s2); opacity: .9; }
 
 /* reimbursement & payment pages */
 .page-body { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
@@ -291,7 +293,7 @@ details.more[open] > summary { margin-bottom: 12px; }
 .payback li { padding: 10px 0; border-top: 1px solid var(--line); }
 .payback li:first-child { border-top: 0; padding-top: 2px; }
 /* staff reimbursement */
-.legend .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.legend i.sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .staff-tiles { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .staff-tile { border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
 .st-head { display: flex; align-items: center; gap: 8px; }

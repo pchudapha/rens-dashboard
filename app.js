@@ -514,8 +514,8 @@ function drawYoY() {
   const ya = String(+yb - 1);
   document.getElementById('yoy-title').textContent = t.yoyTitle(ya, yb);
   const lg = document.getElementById('yoy-legend');
-  lg.replaceChildren(...[[ya, 'var(--prev)'], [yb, 'var(--s1)']].map(([lab, c]) => {
-    const li = document.createElement('li'); const s = document.createElement('span'); s.className = 'sw'; s.style.background = c;
+  lg.replaceChildren(...[[ya, 'sw', 'var(--prev)'], [yb, 'sw', 'var(--s1)'], [t.trendOf(ya), 'sw sw-trend sw-trend-prev'], [t.trendOf(yb), 'sw sw-trend']].map(([lab, cls, c]) => {
+    const li = document.createElement('li'); const s = document.createElement('span'); s.className = cls; if (c) s.style.background = c;
     li.append(s, document.createTextNode(lab)); return li;
   }));
   const cur = yearRows(yb), prev = priorRows(yb);
@@ -535,8 +535,18 @@ function drawYoY() {
     label(svg, x(p.m) + x.bandwidth() / 2, y(Math.max(p.a.income, p.b.income)) - 9, txt, toneOf(g >= 0));
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  // a trend line for each year, drawn through the centres of that year's bars
+  const trends = {};
+  [['a', 'trend-line trend-prev'], ['b', 'trend-line']].forEach(([k, cls]) => {
+    const f = fit(pairs.map((p) => p[k].income));
+    if (!f) return;
+    trends[k] = f;
+    const cx = (p) => x(p.m) + xi(k) + xi.bandwidth() / 2;
+    svg.append('line').attr('class', cls).attr('x1', cx(pairs[0])).attr('x2', cx(pairs[pairs.length - 1])).attr('y1', y(f.a)).attr('y2', y(f.a + f.b * (f.n - 1)));
+  });
+  const perM = (k) => trends[k] ? [null, t.trendOf(k === 'a' ? ya : yb), (trends[k].b >= 0 ? '▲ ' : '▼ ') + t.perMonth(signMoneyK(trends[k].b))] : null;
   hitBand(svg, x, pairs, M.t, H - M.t - M.b, (ev, p) => show(ev, t.mShort(p.m), [['var(--prev)', ya, money(p.a.income)], ['var(--s1)', yb, money(p.b.income)],
-    [null, t.change, signPct((p.b.income / p.a.income - 1) * 100)]]), hide);
+    [null, t.change, signPct((p.b.income / p.a.income - 1) * 100)], perM('a'), perM('b')].filter(Boolean)), hide);
 }
 
 function drawProfit() {
