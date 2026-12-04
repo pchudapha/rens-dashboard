@@ -19,6 +19,7 @@
   --good-fill: #36a852;
   --bad: #b8352b;
   --bad-fill: #d14a3f;
+  --warn: #94620f;
   --band: rgba(54, 168, 82, 0.13);
   --on-fill: #ffffff;
   --shadow: 0 1px 2px rgba(18, 40, 28, 0.05), 0 8px 24px rgba(18, 40, 28, 0.05);
@@ -31,7 +32,7 @@
     --bg: #0b140f; --surface: #14211a; --ink: #eef0e6; --muted: #9eaba2; --line: #24342b; --axis: #3b4d42;
     --side: #0a1a12; --side-ink: #f1efd6; --side-muted: #8f9a86; --gold: #d4b062; --brand: #2a8558;
     --s1: #2a8558; --s2: #bf8a37; --s3: #6a96d6; --prev: #3f4f45;
-    --good: #5ccb6b; --good-fill: #43b94e; --bad: #ec6a5f; --bad-fill: #d14a3f; --band: rgba(67, 185, 78, 0.14);
+    --good: #5ccb6b; --good-fill: #43b94e; --bad: #ec6a5f; --bad-fill: #d14a3f; --warn: #e0a64a; --band: rgba(67, 185, 78, 0.14);
     --on-fill: #ffffff; --shadow: none; color-scheme: dark;
   }
 }
@@ -39,7 +40,7 @@
   --bg: #0b140f; --surface: #14211a; --ink: #eef0e6; --muted: #9eaba2; --line: #24342b; --axis: #3b4d42;
   --side: #0a1a12; --side-ink: #f1efd6; --side-muted: #8f9a86; --gold: #d4b062; --brand: #2a8558;
   --s1: #2a8558; --s2: #bf8a37; --s3: #6a96d6; --prev: #3f4f45;
-  --good: #5ccb6b; --good-fill: #43b94e; --bad: #ec6a5f; --bad-fill: #d14a3f; --band: rgba(67, 185, 78, 0.14);
+  --good: #5ccb6b; --good-fill: #43b94e; --bad: #ec6a5f; --bad-fill: #d14a3f; --warn: #e0a64a; --band: rgba(67, 185, 78, 0.14);
   --on-fill: #ffffff; --shadow: none; color-scheme: dark;
 }
 body { margin: 0; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.55; }
@@ -104,9 +105,6 @@ tr.total td { font-weight: 600; }
 tr.key td { font-weight: 700; border-top: 1.5px solid var(--ink); }
 td.neg { color: var(--bad); }
 td.col-total { background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
-.notes { font-size: 12.5px; color: var(--muted); }
-.notes summary { cursor: pointer; color: var(--ink); font-size: 14px; }
-.notes ul { margin: 10px 0 0; padding-left: 1.2em; max-width: 80ch; line-height: 1.8; }
 .empty { display: grid; place-items: center; text-align: center; padding: 72px 20px; gap: 8px; }
 .empty h2 { margin: 0; font-family: var(--font-display); font-size: 22px; }
 .empty p { margin: 0; color: var(--muted); max-width: 46ch; }
@@ -161,3 +159,24 @@ table.spec td:first-child { font-weight: 500; }
   .nav a[aria-current="page"]::before { display: none; }
   .nav a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--gold); border-radius: 6px 6px 0 0; }
 }
+
+/* trend */
+.trend { display: inline-flex; align-items: center; margin: 8px 0 0; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.trend.up { color: var(--good); background: color-mix(in srgb, var(--good-fill) 14%, transparent); }
+.trend.down { color: var(--bad); background: color-mix(in srgb, var(--bad-fill) 14%, transparent); }
+.trend.flat { color: var(--muted); background: color-mix(in srgb, var(--muted) 13%, transparent); }
+.trend-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .6; fill: none; pointer-events: none; }
+.sw-trend { width: 16px; height: 0; border-top: 2px dashed var(--ink); border-radius: 0; opacity: .7; }
+
+/* reimbursement & payment pages */
+.page-body { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.page-body[hidden], .empty-state[hidden] { display: none; }
+table.list th.l, table.list td.l { text-align: left; }
+table.list td.wrap { white-space: normal; min-width: 180px; }
+table.list td.empty-row { color: var(--muted); padding: 20px 10px; }
+table.list tbody tr:hover td { background: color-mix(in srgb, var(--brand) 5%, var(--surface)); }
+.chip { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.chip.bad { color: var(--bad); background: color-mix(in srgb, var(--bad-fill) 14%, transparent); }
+.chip.warn { color: var(--warn); background: color-mix(in srgb, var(--s2) 18%, transparent); }
+.chip.info { color: var(--s3); background: color-mix(in srgb, var(--s3) 14%, transparent); }
+.chip.muted { color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); }

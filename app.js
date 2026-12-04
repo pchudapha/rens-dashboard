@@ -9,9 +9,9 @@ const signPct = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + d3.format('.1f')(Mat
 const axisMoney = (v) => (v < 0 ? '−$' : '$') + d3.format('~s')(Math.abs(v));
 
 let MONTHS = [], LINES = [], S = [], YEARS = [];
-const PAGES = ['overview', 'pnl', 'budget', 'labour', 'menu'];
+const PAGES = ['overview', 'pnl', 'budget', 'labour', 'menu', 'reimburse', 'payments'];
 const pageFromHash = () => { const h = (location.hash || '').slice(1); return PAGES.includes(h) ? h : 'overview'; };
-const state = { year: null, month: null, source: null, page: pageFromHash() };
+const state = { year: null, month: null, source: null, page: pageFromHash(), tabs: { reimb: null, pay: null } };
 
 /* ---------- loading ---------- */
 const SECTIONS = { 'INCOME': 'Income', 'COST OF GOODS SOLD': 'COGS', 'Operating Expenses': 'Operating', 'Payroll Expenses': 'Payroll' };
@@ -24,10 +24,30 @@ const toNum = (s) => {
 };
 function addMonths(start, k) {
   const y = +start.slice(0, 4), m = +start.slice(5, 7) - 1 + k;
-  return `${y + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`;
+  return `${y + Math.floor(m / 12)}-${String((((m % 12) + 12) % 12) + 1).padStart(2, '0')}`;
+}
+const MON3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// "Jan. 2025 Current", "May 2025", "September 2025" -> "2025-01" etc.; anything else -> null
+function monthFromLabel(s) {
+  const m = String(s || '').trim().match(/^([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{4})\b/);
+  if (!m) return null;
+  const k = MON3.indexOf(m[1].toLowerCase());
+  return k < 0 ? null : `${m[2]}-${String(k + 1).padStart(2, '0')}`;
 }
 function parseSheet(text) {
   const rows = d3.csvParseRows(text);
+  // Month header: gviz folds the two header rows into labels like "Jan. 2025 Current" / "Jan. 2025 % of Income".
+  // Each month's amount column is the first column carrying that month that is not a % column.
+  let cols = null, months = null;
+  const head = rows.slice(0, 3).findIndex((r) => r.some((c) => monthFromLabel(c)));
+  if (head >= 0) {
+    cols = []; months = [];
+    rows[head].forEach((c, i) => {
+      const m = monthFromLabel(c);
+      if (i > 0 && m && !/%/.test(c) && !months.includes(m)) { cols.push(i); months.push(m); }
+    });
+    if (!cols.length) cols = months = null;
+  }
   let sec = null;
   const lines = [];
   let incomeTotal = null;
@@ -36,39 +56,51 @@ function parseSheet(text) {
     if (!name) return;
     if (SECTIONS[name]) { sec = SECTIONS[name]; return; }
     const vals = [];
-    for (let i = 1; i < r.length; i += 2) vals.push(toNum(r[i]));
+    if (cols) cols.forEach((i) => vals.push(toNum(r[i])));
+    else for (let i = 1; i < r.length; i += 2) vals.push(toNum(r[i]));
     if (name === 'Total Income') incomeTotal = vals;
     if (SKIP.has(name) || name.startsWith('Total') || !sec) return;
     lines.push({ s: sec, n: name, v: vals });
   });
   if (!lines.length || !incomeTotal) throw new Error('P&L layout not recognised');
   let n = incomeTotal.length;
-  // last column pair is the grand total when it equals the sum of the others
-  const rest = d3.sum(incomeTotal.slice(0, n - 1));
-  if (n > 1 && Math.abs(incomeTotal[n - 1] - rest) < 1) n -= 1;
+  if (!cols) {
+    // no header: the last column pair is the grand total when it equals the sum of the others
+    const rest = d3.sum(incomeTotal.slice(0, n - 1));
+    if (n > 1 && Math.abs(incomeTotal[n - 1] - rest) < 1) n -= 1;
+  }
   // drop trailing months that have no income yet
   while (n > 0 && !incomeTotal[n - 1]) n -= 1;
   if (!n) throw new Error('No months with income');
-  return lines.map((l) => ({ ...l, v: l.v.slice(0, n).concat(Array(Math.max(0, n - l.v.length)).fill(0)) }));
+  return {
+    lines: lines.map((l) => ({ ...l, v: l.v.slice(0, n).concat(Array(Math.max(0, n - l.v.length)).fill(0)) })),
+    months: months ? months.slice(0, n) : d3.range(n).map((k) => addMonths(C.firstMonth, k))
+  };
+}
+const gviz = (q) => `https://docs.google.com/spreadsheets/d/${C.sheetId}/gviz/tq?tqx=out:csv&${q}&_=${Date.now()}`;
+async function fetchText(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const text = await res.text();
+  if (/^\s*</.test(text)) throw new Error('sheet is not shared publicly');
+  return text;
 }
 async function load() {
-  const url = `https://docs.google.com/spreadsheets/d/${C.sheetId}/gviz/tq?tqx=out:csv&gid=${C.gid}&headers=0&_=${Date.now()}`;
+  const tabs = loadTabs();
   try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const text = await res.text();
-    if (/^\s*</.test(text)) throw new Error('sheet is not shared publicly');
-    setData(parseSheet(text), C.firstMonth);
+    const p = parseSheet(await fetchText(gviz(`gid=${C.gid}&headers=2`)));
+    setData(p.lines, p.months);
     state.source = { live: true, at: new Date() };
   } catch (e) {
     const snap = window.SNAPSHOT;
-    setData(snap.lines, snap.firstMonth);
+    setData(snap.lines, d3.range(snap.lines[0].v.length).map((k) => addMonths(snap.firstMonth, k)));
     state.source = { live: false, error: e.message || String(e), savedOn: snap.savedOn };
   }
+  state.tabs = await tabs;
 }
-function setData(lines, first) {
+function setData(lines, months) {
   LINES = lines;
-  MONTHS = d3.range(lines[0].v.length).map((k) => addMonths(first, k));
+  MONTHS = months;
   S = MONTHS.map((m, i) => {
     const sum = (s) => d3.sum(LINES.filter((l) => l.s === s), (l) => l.v[i]);
     const drinkL = LINES.find((l) => l.n === 'Drink Sales');
@@ -81,6 +113,49 @@ function setData(lines, first) {
   });
   YEARS = [...new Set(S.map((r) => r.year))];
   state.year = YEARS[YEARS.length - 1];
+}
+
+/* ---------- optional tabs: staff reimbursements and payments ---------- */
+const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const pickCol = (o, names) => { for (const n of names) if (o[n]) return o[n]; return ''; };
+function parseDate(v) {
+  const s = String(v || '').trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return new Date(+m[1], m[2] - 1, +m[3]);
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (m) {
+    const a = +m[1], b = +m[2], y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+    const [mo, d] = a > 12 ? [b, a] : [a, b];
+    return new Date(y, mo - 1, d);
+  }
+  const t = Date.parse(s);
+  if (isNaN(t)) return null;
+  const d = new Date(t); d.setHours(0, 0, 0, 0); return d;
+}
+// Reads a tab by name. gviz answers an unknown tab name with the first tab, so the tab only counts when its headers match.
+async function loadTab(name, need) {
+  try {
+    const parsed = d3.csvParse(await fetchText(gviz(`sheet=${encodeURIComponent(name)}&headers=1`)));
+    const keys = parsed.columns.map(norm);
+    if (!need.every((k) => keys.includes(k))) return null;
+    return parsed.map((r) => { const o = {}; parsed.columns.forEach((c) => { o[norm(c)] = String(r[c] || '').trim(); }); return o; });
+  } catch (e) { return null; }
+}
+const reimbStatus = (v) => { const s = norm(v); return /reject|declin/.test(s) ? 'rejected' : /^(unpaid|not paid)/.test(s) ? 'approved' : /paid/.test(s) ? 'paid' : /approv/.test(s) ? 'approved' : 'pending'; };
+const payStatus = (v) => { const s = norm(v); return /^(unpaid|not paid)/.test(s) ? 'unpaid' : /paid/.test(s) ? 'paid' : 'unpaid'; };
+async function loadTabs() {
+  const [r, p] = await Promise.all([
+    loadTab(C.reimbursementsTab, ['date', 'staff', 'amount', 'status']),
+    loadTab(C.paymentsTab, ['due date', 'payee', 'amount', 'status'])
+  ]);
+  return {
+    reimb: r && r.map((o) => ({ date: parseDate(o['date']), staff: o['staff'] || '—', cat: o['category'] || '—', desc: o['description'] || '',
+      amt: toNum(o['amount']), status: reimbStatus(o['status']), paid: parseDate(pickCol(o, ['paid date', 'date paid'])) })).filter((x) => x.amt && x.date),
+    pay: p && p.map((o) => ({ due: parseDate(o['due date']), payee: o['payee'] || '—', cat: o['category'] || '—',
+      inv: pickCol(o, ['invoice #', 'invoice', 'invoice no', 'invoice no.', 'invoice number']), amt: toNum(o['amount']),
+      status: payStatus(o['status']), paid: parseDate(pickCol(o, ['paid date', 'date paid'])) })).filter((x) => x.amt && x.due)
+  };
 }
 
 const total = (rows) => {
@@ -134,7 +209,52 @@ function xAxis(svg, x, yPos, fmt, step = 1) {
     .call((g) => g.select('.domain').remove());
 }
 const every = (w, n) => Math.max(1, Math.ceil(n / Math.max(1, Math.floor(w / 42))));
-const dim = (r) => (r.year === state.year ? 1 : 0.32);
+const band = (rows, M, w, pad) => d3.scaleBand().domain(rows.map((r) => r.m)).range([M.l, w - M.r]).padding(pad);
+const signMoneyK = (v) => (v < 0 ? '−' : '+') + moneyK(Math.abs(v));
+const signPts = (v) => (v < 0 ? '−' : '+') + d3.format('.1f')(Math.abs(v)) + ' ' + T().kpi.pts;
+// a money trend under 0.5% of average monthly revenue per month counts as flat
+const moneyFlat = (rows) => 0.005 * (d3.mean(rows, (r) => r.income) || 0);
+// least-squares line through the months shown; null with fewer than 3 months
+function fit(vals) {
+  const n = vals.length;
+  if (n < 3) return null;
+  const mx = (n - 1) / 2, my = d3.mean(vals);
+  let sxy = 0, sxx = 0;
+  vals.forEach((v, i) => { sxy += (i - mx) * (v - my); sxx += (i - mx) ** 2; });
+  const b = sxy / sxx;
+  return { b, a: my - b * mx, n };
+}
+function trendLine(svg, x, y, rows, acc) {
+  const f = fit(rows.map(acc));
+  if (!f) return null;
+  const cx = (r) => x(r.m) + (x.bandwidth ? x.bandwidth() / 2 : 0);
+  svg.append('line').attr('class', 'trend-line').attr('x1', cx(rows[0])).attr('x2', cx(rows[rows.length - 1]))
+    .attr('y1', y(f.a)).attr('y2', y(f.a + f.b * (f.n - 1)));
+  return f;
+}
+// chip under the card title: "Revenue trend ▲ +$4.2K per month"; good = 1 when rising is good, -1 when falling is good, 0 neutral
+function trendChip(id, name, f, fmt, good, flat) {
+  const t = T(), holder = document.getElementById(id).closest('.card').querySelector('.card-head > div');
+  holder.querySelectorAll('.trend').forEach((n) => n.remove());
+  if (!f) return;
+  const isFlat = Math.abs(f.b) < flat;
+  const p = document.createElement('p');
+  p.className = 'trend ' + (isFlat || !good ? 'flat' : (f.b > 0) === (good > 0) ? 'up' : 'down');
+  p.textContent = t.trend(name, isFlat ? '→ ' + t.trendFlat : (f.b > 0 ? '▲ ' : '▼ ') + t.perMonth(fmt(f.b)));
+  p.title = t.trendHelp;
+  holder.appendChild(p);
+}
+// the month before r, even across a year boundary
+const prevMonth = (r) => (r.i > 0 && S[r.i - 1].m === addMonths(r.m, -1) ? S[r.i - 1] : null);
+// tooltip row comparing with the previous month: 'rel' = % change, 'abs' = money change, 'pts' = percentage points
+function mom(r, acc, kind) {
+  const p = prevMonth(r), t = T();
+  if (!p) return null;
+  const a = acc(r), b = acc(p);
+  if (kind === 'rel') return b ? [null, t.vsPrev, signPct((a / b - 1) * 100)] : null;
+  if (kind === 'abs') return [null, t.vsPrev, (a >= b ? '+' : '−') + money(Math.abs(a - b))];
+  return [null, t.vsPrev, signPts(a - b)];
+}
 function barPath(x, yTop, w, yBase, rad = 4) {
   const h = yBase - yTop; if (h <= 0) return '';
   const r = Math.min(rad, w / 2, h);
@@ -229,25 +349,28 @@ function drawHeader() {
 
 /* ---------- charts ---------- */
 function drawRevenue() {
-  const t = T(), H = 280, M = { t: 16, r: 8, b: 28, l: 48 };
-  const firstDrink = S.find((r) => r.drink > 0);
-  document.getElementById('rev-sub').textContent = firstDrink && S[0].drink === 0 ? t.revSubSplit(t.mLabel(firstDrink.m)) : t.revSubAll;
+  const t = T(), rows = yearRows(), H = 280, M = { t: 16, r: 8, b: 28, l: 48 };
+  const firstDrink = rows.find((r) => r.drink > 0);
+  document.getElementById('rev-sub').textContent = !firstDrink ? t.revSubFoodOnly : rows[0].drink === 0 ? t.revSubSplit(t.mLabel(firstDrink.m)) : t.revSubAll;
   const { svg, w, show, hide } = frame('c-revenue', H);
   svg.attr('aria-label', t.revTitle);
-  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.28);
-  const y = d3.scaleLinear().domain([0, d3.max(S, (r) => r.income) * 1.08]).nice().range([H - M.b, M.t]);
+  const x = band(rows, M, w, 0.28);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.income) * 1.1]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, axisMoney);
-  xAxis(svg, x, H - M.b, t.mTick, every(w, MONTHS.length));
-  S.forEach((r) => {
+  xAxis(svg, x, H - M.b, t.mShort, every(w, rows.length));
+  rows.forEach((r) => {
     const gx = x(r.m), bw = x.bandwidth(), yFood = y(r.food);
-    svg.append('path').attr('d', r.drink > 0 ? `M${gx},${y(0)}V${yFood}H${gx + bw}V${y(0)}Z` : barPath(gx, yFood, bw, y(0))).style('fill', 'var(--s1)').style('opacity', dim(r));
-    if (r.drink > 0) svg.append('path').attr('d', barPath(gx, y(r.income), bw, yFood - 2)).style('fill', 'var(--s2)').style('opacity', dim(r));
+    svg.append('path').attr('d', r.drink > 0 ? `M${gx},${y(0)}V${yFood}H${gx + bw}V${y(0)}Z` : barPath(gx, yFood, bw, y(0))).style('fill', 'var(--s1)');
+    if (r.drink > 0) svg.append('path').attr('d', barPath(gx, y(r.income), bw, yFood - 2)).style('fill', 'var(--s2)');
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  const max = S.reduce((a, b) => (b.income > a.income ? b : a));
+  const f = trendLine(svg, x, y, rows, (r) => r.income);
+  trendChip('c-revenue', t.tn.revenue, f, signMoneyK, 1, moneyFlat(rows));
+  const max = rows.reduce((a, b) => (b.income > a.income ? b : a));
   svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(max.m) + x.bandwidth() / 2).attr('y', y(max.income) - 6).text(moneyK(max.income));
-  hitBand(svg, x, S, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [
-    ['var(--s1)', t.food, money(r.food)], ...(r.drink ? [['var(--s2)', t.drink, `${money(r.drink)} (${pct(r.drink / r.income * 100)})`]] : []), [null, t.total, money(r.income)]]), hide);
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [
+    ['var(--s1)', t.food, money(r.food)], ...(r.drink ? [['var(--s2)', t.drink, `${money(r.drink)} (${pct(r.drink / r.income * 100)})`]] : []), [null, t.total, money(r.income)],
+    mom(r, (s) => s.income, 'rel')].filter(Boolean)), hide);
 }
 
 function drawYoY() {
@@ -287,80 +410,91 @@ function drawYoY() {
 }
 
 function drawProfit() {
-  const t = T(), H = 260, M = { t: 22, r: 8, b: 28, l: 52 };
+  const t = T(), rows = yearRows(), H = 260, M = { t: 22, r: 8, b: 28, l: 52 };
   const { svg, w, show, hide } = frame('c-profit', H);
   svg.attr('aria-label', t.profitTitle);
-  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.3);
-  const ext = d3.extent(S, (r) => r.profit);
+  const x = band(rows, M, w, 0.3);
+  const ext = d3.extent(rows, (r) => r.profit);
   const y = d3.scaleLinear().domain([Math.min(0, ext[0]) * 1.2, Math.max(0, ext[1]) * 1.15]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, axisMoney);
-  S.forEach((r) => {
+  rows.forEach((r) => {
     const d = r.profit >= 0 ? barPath(x(r.m), y(r.profit), x.bandwidth(), y(0)) : barPathDown(x(r.m), y(0), x.bandwidth(), y(r.profit));
-    svg.append('path').attr('d', d).style('fill', r.profit >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)').style('opacity', dim(r));
+    svg.append('path').attr('d', d).style('fill', r.profit >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)');
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  const vis = yearRows();
-  const best = vis.reduce((a, b) => (b.profit > a.profit ? b : a)), worst = vis.reduce((a, b) => (b.profit < a.profit ? b : a));
+  const f = trendLine(svg, x, y, rows, (r) => r.profit);
+  trendChip('c-profit', t.tn.profit, f, signMoneyK, 1, moneyFlat(rows));
+  const best = rows.reduce((a, b) => (b.profit > a.profit ? b : a)), worst = rows.reduce((a, b) => (b.profit < a.profit ? b : a));
   [...new Set([best, worst])].forEach((r) => svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(r.m) + x.bandwidth() / 2)
     .attr('y', r.profit >= 0 ? y(r.profit) - 6 : y(r.profit) + 15).text(moneyK(r.profit)));
-  xAxis(svg, x, H - M.b, t.mTick, every(w, MONTHS.length));
-  hitBand(svg, x, S, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [
+  xAxis(svg, x, H - M.b, t.mShort, every(w, rows.length));
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [
     [r.profit >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)', r.profit >= 0 ? t.profitWord : t.lossWord, money(r.profit)],
-    [null, t.ofRevenue, pct(r.profitP)], [null, t.income, money(r.income)]]), hide);
+    [null, t.ofRevenue, pct(r.profitP)], [null, t.income, money(r.income)], mom(r, (s) => s.profit, 'abs')].filter(Boolean)), hide);
 }
 
 function drawStructure() {
-  const t = T(), H = 280, M = { t: 14, r: 8, b: 28, l: 40 };
+  const t = T(), rows = yearRows(), H = 280, M = { t: 14, r: 8, b: 28, l: 40 };
   const { svg, w, show, hide } = frame('c-structure', H);
   svg.attr('aria-label', t.structTitle);
-  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.24);
-  const maxT = d3.max(S, (r) => r.cogsP + r.payP + r.opexP);
-  const y = d3.scaleLinear().domain([0, Math.max(105, maxT + 3)]).range([H - M.b, M.t]);
+  const x = band(rows, M, w, 0.24);
+  const costP = (r) => r.cogsP + r.payP + r.opexP;
+  const y = d3.scaleLinear().domain([0, Math.max(105, d3.max(rows, costP) + 3)]).range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, (v) => v);
-  xAxis(svg, x, H - M.b, t.mTick, every(w, MONTHS.length));
-  S.forEach((r) => {
+  xAxis(svg, x, H - M.b, t.mShort, every(w, rows.length));
+  rows.forEach((r) => {
     let acc = 0;
     const segs = [['var(--s1)', r.cogsP], ['var(--s2)', r.payP], ['var(--s3)', r.opexP]];
     if (r.profitP > 0) segs.push(['var(--good-fill)', r.profitP]);
     segs.forEach(([c, v], k) => {
       const y0 = y(acc) - (k ? 2 : 0), y1 = y(acc + v);
-      svg.append('path').attr('d', k === segs.length - 1 ? barPath(x(r.m), y1, x.bandwidth(), y0) : `M${x(r.m)},${y0}V${y1}H${x(r.m) + x.bandwidth()}V${y0}Z`)
-        .style('fill', c).style('opacity', dim(r));
+      svg.append('path').attr('d', k === segs.length - 1 ? barPath(x(r.m), y1, x.bandwidth(), y0) : `M${x(r.m)},${y0}V${y1}H${x(r.m) + x.bandwidth()}V${y0}Z`).style('fill', c);
       acc += v;
     });
   });
   svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(100)).attr('y2', y(100)).style('stroke', 'var(--ink)').attr('stroke-width', 1.25).attr('stroke-dasharray', '4 3');
   svg.append('text').attr('class', 'lbl').attr('x', w - M.r).attr('y', y(100) - 5).attr('text-anchor', 'end').style('fill', 'var(--ink)').text(t.equalsRevenue);
+  const fl = trendLine(svg, x, y, rows, costP);
+  trendChip('c-structure', t.tn.costs, fl, signPts, -1, 0.15);
   const f = (v) => '$' + d3.format('.1f')(Math.abs(v));
-  hitBand(svg, x, S, M.t, H - M.t - M.b, (ev, r) => show(ev, `${t.mLabel(r.m)} ${t.per100}`, [
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, `${t.mLabel(r.m)} ${t.per100}`, [
     ['var(--s1)', t.cogs, f(r.cogsP)], ['var(--s2)', t.payroll, f(r.payP)], ['var(--s3)', t.opex, f(r.opexP)],
-    [r.profitP >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)', r.profitP >= 0 ? t.profitWord : t.lossWord, f(r.profitP)]]), hide);
+    [r.profitP >= 0 ? 'var(--good-fill)' : 'var(--bad-fill)', r.profitP >= 0 ? t.profitWord : t.lossWord, f(r.profitP)],
+    mom(r, costP, 'pts', t.tn.costs)].filter(Boolean)), hide);
 }
 
-function drawPrime() {
-  const t = T(), H = 280, M = { t: 22, r: 12, b: 28, l: 40 }, TG = C.primeTarget;
-  const { svg, w, show, hide } = frame('c-prime', H);
-  svg.attr('aria-label', t.primeTitle);
-  const x = d3.scalePoint().domain(MONTHS).range([M.l + 6, w - M.r - 6]);
-  const y = d3.scaleLinear().domain([Math.min(50, d3.min(S, (r) => r.primeP) - 3), Math.max(90, d3.max(S, (r) => r.primeP) + 3)]).nice().range([H - M.b, M.t]);
+// shared line chart for a % metric against a reference band (prime cost, labour cost)
+function pctLine(id, rows, acc, color, band, title, name, tipRows) {
+  const t = T(), H = 280, M = { t: 22, r: 14, b: 28, l: 40 };
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', title);
+  const x = d3.scalePoint().domain(rows.map((r) => r.m)).range([M.l + 14, w - M.r - 14]);
+  const y = d3.scaleLinear().domain([Math.min(band[0] - 8, d3.min(rows, acc) - 3), Math.max(band[1] + 20, d3.max(rows, acc) + 3)]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
-  xAxis(svg, x, H - M.b, t.mTick, every(w * 0.75, MONTHS.length));
-  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', y(TG[1])).attr('height', y(TG[0]) - y(TG[1])).style('fill', 'var(--band)');
-  svg.append('path').datum(S).attr('d', d3.line().x((r) => x(r.m)).y((r) => y(r.primeP))).style('fill', 'none').style('stroke', 'var(--s1)').attr('stroke-width', 2);
-  svg.append('g').selectAll('circle').data(S).join('circle').attr('cx', (r) => x(r.m)).attr('cy', (r) => y(r.primeP)).attr('r', 4)
-    .style('fill', 'var(--s1)').style('stroke', 'var(--surface)').attr('stroke-width', 2).style('opacity', dim);
-  const last = S[S.length - 1], worst = S.reduce((a, b) => (b.primeP > a.primeP ? b : a));
-  [...new Set([worst, last])].forEach((r) => svg.append('text').attr('class', 'val').attr('text-anchor', r === last ? 'end' : 'middle')
-    .attr('x', x(r.m) + (r === last ? 4 : 0)).attr('y', y(r.primeP) - 10).text(pct(r.primeP)));
+  xAxis(svg, x, H - M.b, t.mShort, every(w * 0.75, rows.length));
+  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', y(band[1])).attr('height', y(band[0]) - y(band[1])).style('fill', 'var(--band)');
+  const f = trendLine(svg, x, y, rows, acc);
+  trendChip(id, name, f, signPts, -1, 0.15);
+  svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.m)).y((r) => y(acc(r)))).style('fill', 'none').style('stroke', color).attr('stroke-width', 2);
+  svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.m)).attr('cy', (r) => y(acc(r))).attr('r', 4)
+    .style('fill', color).style('stroke', 'var(--surface)').attr('stroke-width', 2);
+  const last = rows[rows.length - 1], worst = rows.reduce((a, b) => (acc(b) > acc(a) ? b : a));
+  [...new Set([worst, last])].forEach((r) => svg.append('text').attr('class', 'val').attr('text-anchor', r === last && rows.length > 1 ? 'end' : 'middle')
+    .attr('x', x(r.m) + (r === last && rows.length > 1 ? 6 : 0)).attr('y', y(acc(r)) - 10).text(pct(acc(r))));
   const cross = svg.append('line').attr('y1', M.t).attr('y2', H - M.b).style('stroke', 'var(--axis)').style('visibility', 'hidden');
   svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', M.t).attr('height', H - M.t - M.b).style('fill', 'transparent')
     .on('pointerenter pointermove', (ev) => {
       const [px] = d3.pointer(ev);
-      const r = S.reduce((a, b) => (Math.abs(x(b.m) - px) < Math.abs(x(a.m) - px) ? b : a));
+      const r = rows.reduce((a, b) => (Math.abs(x(b.m) - px) < Math.abs(x(a.m) - px) ? b : a));
       cross.attr('x1', x(r.m)).attr('x2', x(r.m)).style('visibility', 'visible');
-      show(ev, t.mLabel(r.m), [['var(--s1)', 'Prime cost', pct(r.primeP)], [null, t.cogs, pct(r.cogsP)], [null, t.payroll, pct(r.payP)]]);
+      show(ev, t.mLabel(r.m), [[color, name, pct(acc(r))], ...tipRows(r), mom(r, acc, 'pts')].filter(Boolean));
     })
     .on('pointerleave', () => { cross.style('visibility', 'hidden'); hide(); });
+}
+function drawPrime() {
+  const t = T();
+  pctLine('c-prime', yearRows(), (r) => r.primeP, 'var(--s1)', C.primeTarget, t.primeTitle, t.tn.prime,
+    (r) => [[null, t.cogs, pct(r.cogsP)], [null, t.payroll, pct(r.payP)]]);
 }
 
 function drawWaterfall() {
@@ -493,70 +627,58 @@ function drawLabourKpis() {
   ], cmp);
 }
 function drawLabourPct() {
-  const t = T(), H = 280, M = { t: 22, r: 12, b: 28, l: 40 }, TG = C.labourTarget;
-  const data = S.map((r) => ({ ...r, lp: r.income ? r.payroll / r.income * 100 : 0 }));
-  const { svg, w, show, hide } = frame('c-labour-pct', H);
-  svg.attr('aria-label', t.labourPctTitle);
-  const x = d3.scalePoint().domain(MONTHS).range([M.l + 6, w - M.r - 6]);
-  const y = d3.scaleLinear().domain([Math.min(20, d3.min(data, (r) => r.lp) - 3), Math.max(55, d3.max(data, (r) => r.lp) + 3)]).nice().range([H - M.b, M.t]);
-  yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
-  xAxis(svg, x, H - M.b, t.mTick, every(w * 0.75, MONTHS.length));
-  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', y(TG[1])).attr('height', y(TG[0]) - y(TG[1])).style('fill', 'var(--band)');
-  svg.append('path').datum(data).attr('d', d3.line().x((r) => x(r.m)).y((r) => y(r.lp))).style('fill', 'none').style('stroke', 'var(--s2)').attr('stroke-width', 2);
-  svg.append('g').selectAll('circle').data(data).join('circle').attr('cx', (r) => x(r.m)).attr('cy', (r) => y(r.lp)).attr('r', 4)
-    .style('fill', 'var(--s2)').style('stroke', 'var(--surface)').attr('stroke-width', 2).style('opacity', dim);
-  const last = data[data.length - 1], worst = data.reduce((a, b) => (b.lp > a.lp ? b : a));
-  [...new Set([worst, last])].forEach((r) => svg.append('text').attr('class', 'val').attr('text-anchor', r === last ? 'end' : 'middle')
-    .attr('x', x(r.m) + (r === last ? 4 : 0)).attr('y', y(r.lp) - 10).text(pct(r.lp)));
-  const cross = svg.append('line').attr('y1', M.t).attr('y2', H - M.b).style('stroke', 'var(--axis)').style('visibility', 'hidden');
-  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', M.t).attr('height', H - M.t - M.b).style('fill', 'transparent')
-    .on('pointerenter pointermove', (ev) => {
-      const [px] = d3.pointer(ev);
-      const r = data.reduce((a, b) => (Math.abs(x(b.m) - px) < Math.abs(x(a.m) - px) ? b : a));
-      cross.attr('x1', x(r.m)).attr('x2', x(r.m)).style('visibility', 'visible');
-      show(ev, t.mLabel(r.m), [['var(--s2)', t.labourWord, pct(r.lp)], [null, t.payroll, money(r.payroll)], [null, t.income, money(r.income)]]);
-    })
-    .on('pointerleave', () => { cross.style('visibility', 'hidden'); hide(); });
+  const t = T();
+  pctLine('c-labour-pct', yearRows(), (r) => r.payP, 'var(--s2)', C.labourTarget, t.labourPctTitle, t.labourWord,
+    (r) => [[null, t.payroll, money(r.payroll)], [null, t.income, money(r.income)]]);
 }
 function drawPerLabour() {
-  const t = T(), H = 280, M = { t: 22, r: 8, b: 28, l: 40 };
-  const data = S.map((r) => ({ ...r, per: r.payroll ? r.income / r.payroll : 0 }));
+  const t = T(), H = 280, M = { t: 22, r: 8, b: 28, l: 44 };
+  const rows = yearRows().map((r) => ({ ...r, per: r.payroll ? r.income / r.payroll : 0 }));
+  const perOf = (r) => (r.payroll ? r.income / r.payroll : 0);
   const { svg, w, show, hide } = frame('c-per-labour', H);
   svg.attr('aria-label', t.perLabourTitle);
-  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.28);
-  const y = d3.scaleLinear().domain([0, d3.max(data, (r) => r.per) * 1.12]).nice().range([H - M.b, M.t]);
+  const x = band(rows, M, w, 0.28);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.per) * 1.15]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, (v) => '$' + d3.format('.1f')(v), 4);
-  xAxis(svg, x, H - M.b, t.mTick, every(w, MONTHS.length));
-  data.forEach((r) => svg.append('path').attr('d', barPath(x(r.m), y(r.per), x.bandwidth(), y(0))).style('fill', 'var(--s1)').style('opacity', dim(r)));
+  xAxis(svg, x, H - M.b, t.mShort, every(w, rows.length));
+  rows.forEach((r) => svg.append('path').attr('d', barPath(x(r.m), y(r.per), x.bandwidth(), y(0))).style('fill', 'var(--s1)'));
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  const vis = data.filter((r) => r.year === state.year), best = vis.reduce((a, b) => (b.per > a.per ? b : a));
+  const f = trendLine(svg, x, y, rows, (r) => r.per);
+  trendChip('c-per-labour', t.tn.per, f, (v) => (v < 0 ? '−$' : '+$') + d3.format('.2f')(Math.abs(v)), 1, 0.01);
+  const best = rows.reduce((a, b) => (b.per > a.per ? b : a));
   svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(best.m) + x.bandwidth() / 2).attr('y', y(best.per) - 6).text('$' + d3.format('.2f')(best.per));
-  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.perLabourTitle, '$' + d3.format('.2f')(r.per)], [null, t.income, money(r.income)], [null, t.payroll, money(r.payroll)]]), hide);
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => {
+    const p = prevMonth(r);
+    show(ev, t.mLabel(r.m), [['var(--s1)', t.perLabourTitle, '$' + d3.format('.2f')(r.per)], [null, t.income, money(r.income)], [null, t.payroll, money(r.payroll)],
+      ...(p ? [[null, t.vsPrev, (r.per >= perOf(p) ? '+$' : '−$') + d3.format('.2f')(Math.abs(r.per - perOf(p)))]] : [])]);
+  }, hide);
 }
 function drawLabourMix() {
   const t = T(), H = 280, M = { t: 16, r: 8, b: 28, l: 48 };
-  const data = S.map((r) => ({ ...r, ...payrollParts(r.i) }));
+  const rows = yearRows().map((r) => ({ ...r, ...payrollParts(r.i) }));
   const { svg, w, show, hide } = frame('c-labour-mix', H);
   svg.attr('aria-label', t.labourMixTitle);
-  const x = d3.scaleBand().domain(MONTHS).range([M.l, w - M.r]).padding(0.28);
-  const y = d3.scaleLinear().domain([0, d3.max(data, (r) => r.all) * 1.08]).nice().range([H - M.b, M.t]);
+  const x = band(rows, M, w, 0.28);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.all) * 1.1]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, axisMoney);
-  xAxis(svg, x, H - M.b, t.mTick, every(w, MONTHS.length));
-  data.forEach((r) => {
+  xAxis(svg, x, H - M.b, t.mShort, every(w, rows.length));
+  rows.forEach((r) => {
     let acc = 0;
     const segs = [['var(--s1)', r.wages], ['var(--s2)', r.statutory], ['var(--s3)', r.incent]].filter((sg) => sg[1] > 0);
     segs.forEach(([c, v], k) => {
       const y0 = y(acc) - (k ? 2 : 0), y1 = y(acc + v);
-      svg.append('path').attr('d', k === segs.length - 1 ? barPath(x(r.m), y1, x.bandwidth(), y0) : `M${x(r.m)},${y0}V${y1}H${x(r.m) + x.bandwidth()}V${y0}Z`)
-        .style('fill', c).style('opacity', dim(r));
+      svg.append('path').attr('d', k === segs.length - 1 ? barPath(x(r.m), y1, x.bandwidth(), y0) : `M${x(r.m)},${y0}V${y1}H${x(r.m) + x.bandwidth()}V${y0}Z`).style('fill', c);
       acc += v;
     });
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  const max = data.filter((r) => r.year === state.year).reduce((a, b) => (b.all > a.all ? b : a));
+  const f = trendLine(svg, x, y, rows, (r) => r.all);
+  // payroll going up is not good or bad on its own (it follows sales), so the chip stays neutral
+  trendChip('c-labour-mix', t.tn.payroll, f, signMoneyK, 0, moneyFlat(rows) / 3);
+  const max = rows.reduce((a, b) => (b.all > a.all ? b : a));
   svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(max.m) + x.bandwidth() / 2).attr('y', y(max.all) - 6).text(moneyK(max.all));
-  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.wagesWord, money(r.wages)], ['var(--s2)', t.statutoryWord, money(r.statutory)],
-    ['var(--s3)', t.incentiveWord, money(r.incent)], [null, t.total, money(r.all)]]), hide);
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.wagesWord, money(r.wages)], ['var(--s2)', t.statutoryWord, money(r.statutory)],
+    ['var(--s3)', t.incentiveWord, money(r.incent)], [null, t.total, money(r.all)], mom(r, (s) => s.payroll, 'rel')].filter(Boolean)), hide);
 }
 
 /* ---------- menu performance (category level) ---------- */
@@ -623,16 +745,160 @@ function drawGP() {
     if (x.bandwidth() > 34) svg.append('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', x(r.m) + x.bandwidth() / 2).attr('y', y(r.fgp + r.dgp) - 6).text(moneyK(r.fgp + r.dgp));
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  trendChip('c-gp', t.tn.gp, trendLine(svg, x, y, rows, (r) => r.fgp + r.dgp), signMoneyK, 1, moneyFlat(rows));
   hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.food, `${money(r.fgp)} (${pct(r.fgp / r.food * 100)})`],
     ['var(--s2)', t.drink, `${money(r.dgp)} (${pct(r.dgp / r.drink * 100)})`], [null, t.total, money(r.fgp + r.dgp)]]), hide);
 }
 
 /* ---------- weekly budget (waiting for data) ---------- */
-function drawBudget() {
-  document.getElementById('budget-cols').replaceChildren(...T().budgetCols.map(([c, ex]) => {
+function drawBudget() { fillCols('budget-cols', T().budgetCols); }
+
+/* ---------- staff reimbursement & payment tracking ---------- */
+const sumAmt = (rows) => d3.sum(rows, (r) => r.amt);
+const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const daysFrom = (a, b) => Math.round((b - a) / 864e5);
+const fmtDate = (d) => (d ? d.toLocaleDateString(T().htmlLang, { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
+const inYear = (d) => !!d && d.getFullYear() === +state.year;
+function fillCols(id, cols) {
+  document.getElementById(id).replaceChildren(...cols.map(([c, ex]) => {
     const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = c; const b = document.createElement('td'); b.textContent = ex;
     tr.append(a, b); return tr;
   }));
+}
+// shows the setup card until the tab exists; returns the tab's rows or null
+function tabOrSetup(page, data, cols) {
+  document.getElementById(page + '-setup').hidden = !!data;
+  document.getElementById(page + '-body').hidden = !data;
+  if (!data) fillCols(page + '-cols', cols);
+  return data;
+}
+// horizontal bars, largest first, top 8 plus "others"
+function hbars(id, items, color, label, tip) {
+  const t = T();
+  items = items.filter((o) => o.v > 0).sort((a, b) => b.v - a.v);
+  if (!items.length) return emptyChart(id, t.noneThisYear(state.year));
+  const top = items.slice(0, 8), rest = items.slice(8);
+  if (rest.length) top.push({ n: t.others(rest.length), v: d3.sum(rest, (o) => o.v), rows: rest.flatMap((o) => o.rows), other: true });
+  const rowH = 32, H = top.length * rowH + 4, all = d3.sum(top, (o) => o.v);
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', label);
+  const x = d3.scaleLinear().domain([0, top[0].v]).range([0, w * 0.6]);
+  top.forEach((o, i) => {
+    const g = svg.append('g').attr('transform', `translate(0,${i * rowH})`);
+    g.append('text').attr('class', 'lbl').attr('y', 11).style('fill', 'var(--ink)').text(o.n);
+    g.append('rect').attr('y', 16).attr('height', 10).attr('rx', 3).attr('width', Math.max(3, x(o.v))).style('fill', o.other ? 'var(--prev)' : color)
+      .on('pointerenter pointermove', (ev) => show(ev, o.n, tip(o))).on('pointerleave', hide);
+    g.append('text').attr('class', 'lbl').attr('x', Math.max(3, x(o.v)) + 8).attr('y', 25).style('fill', 'var(--ink)').text(`${money(o.v)} · ${pct(o.v / all * 100)}`);
+  });
+}
+const groupBy = (rows, key) => [...d3.group(rows, (r) => r[key])].map(([n, rs]) => ({ n, v: sumAmt(rs), rows: rs }));
+function chip(text, kind) { const s = document.createElement('span'); s.className = 'chip ' + kind; s.textContent = text; return s; }
+// heads: [label, alignLeft]; rows: arrays of cells, each a string, a Node, or [string, className]
+function listTable(id, heads, rows, emptyMsg) {
+  const table = document.getElementById(id);
+  const thead = document.createElement('thead'), htr = document.createElement('tr');
+  heads.forEach(([h, left]) => { const th = document.createElement('th'); th.textContent = h; if (left) th.className = 'l'; htr.appendChild(th); });
+  thead.appendChild(htr);
+  const tbody = document.createElement('tbody');
+  if (!rows.length) {
+    const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = heads.length; td.className = 'l empty-row'; td.textContent = emptyMsg;
+    tr.appendChild(td); tbody.appendChild(tr);
+  }
+  rows.forEach((cells) => {
+    const tr = document.createElement('tr');
+    cells.forEach((c, k) => {
+      const td = document.createElement('td');
+      if (heads[k][1]) td.className = 'l';
+      if (c instanceof Node) td.appendChild(c);
+      else if (Array.isArray(c)) { td.textContent = c[0]; td.classList.add(...c[1].split(' ')); }
+      else td.textContent = c;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.replaceChildren(thead, tbody);
+}
+
+function drawReimb() {
+  const t = T(), k = t.reimbKpi;
+  const data = tabOrSetup('reimburse', state.tabs.reimb, t.reimbCols);
+  if (!data) return;
+  const now = today0();
+  const pending = data.filter((r) => r.status === 'pending'), approved = data.filter((r) => r.status === 'approved');
+  const paidY = data.filter((r) => r.status === 'paid' && inYear(r.paid || r.date));
+  const claimsY = data.filter((r) => inYear(r.date) && r.status !== 'rejected');
+  const oldest = (rows) => (rows.length ? daysFrom(d3.min(rows, (r) => r.date), now) : 0);
+  kpiCards('kpis-reimburse', [
+    { label: k.pending, value: money(sumAmt(pending)), note: pending.length ? k.countOldest(pending.length, oldest(pending)) : k.none },
+    { label: k.approved, value: money(sumAmt(approved)), note: approved.length ? k.countOldest(approved.length, oldest(approved)) : k.none },
+    { label: k.paid(state.year), value: money(sumAmt(paidY)), note: k.count(paidY.length) },
+    { label: k.claims(state.year), value: money(sumAmt(claimsY)), note: k.count(claimsY.length) }
+  ], '');
+  const tip = (o) => {
+    const open = o.rows.filter((r) => r.status === 'pending' || r.status === 'approved');
+    return [[null, t.total, money(o.v)], [null, t.reimbPaidWord, money(sumAmt(o.rows.filter((r) => r.status === 'paid')))], [null, t.reimbOpenWord, money(sumAmt(open))], [null, t.claimsWord, String(o.rows.length)]];
+  };
+  document.getElementById('reimb-staff-sub').textContent = t.reimbStaffSub(state.year);
+  document.getElementById('reimb-cat-sub').textContent = t.reimbCatSub(state.year);
+  hbars('c-reimb-staff', groupBy(claimsY, 'staff'), 'var(--s1)', t.reimbStaffTitle, tip);
+  hbars('c-reimb-cat', groupBy(claimsY, 'cat'), 'var(--s3)', t.reimbCatTitle, tip);
+  const open = [...pending, ...approved].sort((a, b) => a.date - b.date);
+  const h = t.reimbHeads;
+  listTable('t-reimb', [[h[0], true], [h[1], true], [h[2], true], [h[3], true], [h[4]], [h[5], true], [h[6]]], open.map((r) => [
+    fmtDate(r.date), r.staff, r.cat, [r.desc, 'wrap'], money(r.amt),
+    chip(r.status === 'pending' ? t.stPending : t.stApproved, r.status === 'pending' ? 'warn' : 'info'), t.days(daysFrom(r.date, now))
+  ]), t.reimbNoneOpen);
+  document.getElementById('reimb-open-sub').textContent = open.length ? t.reimbOpenSub(open.length, money(sumAmt(open))) : '';
+}
+
+function drawPayments() {
+  const t = T(), k = t.payKpi;
+  const data = tabOrSetup('payments', state.tabs.pay, t.payCols);
+  if (!data) return;
+  const now = today0();
+  const unpaid = data.filter((r) => r.status === 'unpaid').map((r) => ({ ...r, left: daysFrom(now, r.due) }));
+  const overdue = unpaid.filter((r) => r.left < 0), soon = unpaid.filter((r) => r.left >= 0 && r.left <= 7);
+  const paidY = data.filter((r) => r.status === 'paid' && inYear(r.paid || r.due));
+  kpiCards('kpis-payments', [
+    { label: k.overdue, value: money(sumAmt(overdue)), bad: overdue.length > 0, note: overdue.length ? k.countOldest(overdue.length, -d3.min(overdue, (r) => r.left)) : k.none },
+    { label: k.soon, value: money(sumAmt(soon)), note: k.count(soon.length) },
+    { label: k.unpaid, value: money(sumAmt(unpaid)), note: k.count(unpaid.length) },
+    { label: k.paid(state.year), value: money(sumAmt(paidY)), note: k.count(paidY.length) }
+  ], '');
+  drawPayMonths(data, now);
+  document.getElementById('pay-payee-sub').textContent = t.payPayeeSub;
+  hbars('c-pay-payee', groupBy(unpaid, 'payee'), 'var(--s2)', t.payPayeeTitle, (o) => [[null, t.total, money(o.v)], [null, t.billsWord, String(o.rows.length)],
+    [null, t.nextDue, fmtDate(d3.min(o.rows, (r) => r.due))]]);
+  const list = unpaid.sort((a, b) => a.due - b.due);
+  const h = t.payHeads;
+  listTable('t-pay', [[h[0], true], [h[1], true], [h[2], true], [h[3], true], [h[4]], [h[5], true]], list.map((r) => [
+    fmtDate(r.due), r.payee, r.cat, r.inv || '—', money(r.amt),
+    r.left < 0 ? chip(t.stOverdue(-r.left), 'bad') : r.left <= 7 ? chip(t.stDueIn(r.left), 'warn') : chip(t.stUpcoming, 'muted')
+  ]), t.payNoneOpen);
+  document.getElementById('pay-open-sub').textContent = list.length ? t.payOpenSub(list.length, money(sumAmt(list))) : '';
+}
+// bills by the month they fall due in the selected year: paid and still unpaid
+function drawPayMonths(data, now) {
+  const t = T(), H = 280, M = { t: 18, r: 8, b: 28, l: 48 };
+  const months = d3.range(12).map((k) => `${state.year}-${String(k + 1).padStart(2, '0')}`);
+  const rows = months.map((m) => {
+    const rs = data.filter((r) => inYear(r.due) && r.due.getMonth() + 1 === +m.slice(5));
+    return { m, paid: sumAmt(rs.filter((r) => r.status === 'paid')), open: sumAmt(rs.filter((r) => r.status === 'unpaid')), n: rs.length };
+  });
+  if (!d3.sum(rows, (r) => r.paid + r.open)) return emptyChart('c-pay-month', t.noneThisYear(state.year));
+  const { svg, w, show, hide } = frame('c-pay-month', H);
+  svg.attr('aria-label', t.payMonthTitle);
+  const x = band(rows, M, w, 0.28);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.paid + r.open) * 1.1]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, axisMoney);
+  xAxis(svg, x, H - M.b, t.mShort, every(w, 12));
+  rows.forEach((r) => {
+    if (r.paid) svg.append('path').attr('d', r.open ? `M${x(r.m)},${y(0)}V${y(r.paid)}H${x(r.m) + x.bandwidth()}V${y(0)}Z` : barPath(x(r.m), y(r.paid), x.bandwidth(), y(0))).style('fill', 'var(--s1)');
+    if (r.open) svg.append('path').attr('d', barPath(x(r.m), y(r.paid + r.open), x.bandwidth(), y(r.paid) - (r.paid ? 2 : 0))).style('fill', 'var(--s2)');
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.stPaid, money(r.paid)], ['var(--s2)', t.stUnpaid, money(r.open)],
+    [null, t.billsWord, String(r.n)]]), hide);
 }
 
 /* ---------- pages ---------- */
@@ -641,16 +907,18 @@ const DRAW = {
   pnl: [fillMonths, drawWaterfall, drawStructure, drawPrime, drawOpex, drawHeat],
   budget: [drawBudget],
   labour: [drawLabourKpis, drawLabourPct, drawPerLabour, drawLabourMix],
-  menu: [drawMenuKpis, drawCost, drawGP]
+  menu: [drawMenuKpis, drawCost, drawGP],
+  reimburse: [drawReimb],
+  payments: [drawPayments]
 };
 function showPage() {
   const t = T(), pg = state.page;
-  const names = { overview: t.navOverview, pnl: t.navPnl, budget: t.navBudget, labour: t.navLabour, menu: t.navMenu };
+  const names = { overview: t.navOverview, pnl: t.navPnl, budget: t.navBudget, labour: t.navLabour, menu: t.navMenu, reimburse: t.navReimb, payments: t.navPay };
   PAGES.forEach((p) => { document.getElementById(p).hidden = p !== pg; });
   document.querySelectorAll('#nav a').forEach((a) => (a.dataset.page === pg ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.getElementById('page-title').textContent = names[pg];
   document.getElementById('page-sub').textContent = t.pageSub[pg];
-  document.querySelector('.head .controls').hidden = pg === 'budget';
+  document.querySelector('.head .controls').hidden = pg === 'budget' || (pg === 'reimburse' && !state.tabs.reimb) || (pg === 'payments' && !state.tabs.pay);
   document.title = `${names[pg]} · Rens Cafe & Bistro`;
 }
 function render() {

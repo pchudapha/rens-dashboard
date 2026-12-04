@@ -7,8 +7,13 @@ Profit & loss dashboard for Rens Cafe & Bistro (Ren Robot Ltd.), in English and 
 Each time the page opens it reads the **P&L** tab of the company Google Sheet live (set in `config.js`).
 
 - The sheet must stay shared as **Anyone with the link can view**.
-- The tab has no month header row. Value columns are read in pairs (amount, % of income) starting from `firstMonth` in `config.js`; the last pair is detected as the grand total.
-- To add a month, insert its column pair before the total column. Months with no income yet are ignored.
+- Months come from the tab's header row ("Jan. 2025" over "Current / % of Income"). The "Total" columns are skipped.
+- To add a month, add its column pair with the month in the header. Months with no income yet are ignored.
+- If the header row is ever removed, value columns are read in pairs starting from `firstMonth` in `config.js`.
+- **Staff Reimbursement** reads an optional tab named `Reimbursements` (columns: Date, Staff, Category, Description, Amount, Status, Paid date; Status is Pending, Approved, Paid or Rejected).
+- **Payment Tracking** reads an optional tab named `Payments` (columns: Due date, Payee, Category, Invoice #, Amount, Status, Paid date; Status is Unpaid or Paid).
+- Until a tab exists, its page shows the columns to add. Tab names are set in `config.js`.
+- Charts show the selected year only, with a dashed straight-line trend and a chip giving the average change per month.
 - If Google Sheets can't be reached, the page shows the copy in `snapshot.js` with a notice.
 
 ## Files
@@ -17,11 +22,11 @@ Each time the page opens it reads the **P&L** tab of the company Google Sheet li
 |---|---|
 | `index.html` | Page layout |
 | `styles.css` | Styles, light and dark themes |
-| `config.js` | Sheet id, tab id, first month, prime-cost target |
+| `config.js` | Sheet id, tab id, optional tab names, targets |
 | `i18n.js` | English and Chinese text |
 | `app.js` | Loading, calculations and charts (d3) |
 | `snapshot.js` | Fallback copy of the sheet |
 
-Language: toggle in the sidebar, or open with `?lang=en` / `?lang=zh`.
+Language: toggle in the top-right corner, or open with `?lang=en` / `?lang=zh`.
 
 Deployed on Vercel from the `main` branch: every push to `main` goes to production.
