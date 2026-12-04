@@ -123,8 +123,6 @@
     weekAvg: (v) => `Average ${v}`,
     weekOf: (d) => `Week of ${d}`,
     paperAllDone: 'All done',
-    payMapTitle: 'Where the money went',
-    payMapSub: 'Paid by supplier over the tracking period. Bigger and darker boxes received more.',
     payPeriod: (a, b) => `Charts cover ${a} to ${b}.`,
     navOverview: 'Overview', navBudget: 'Weekly Budget', navLabour: 'Labour & Payroll',
     pageSub: {
@@ -290,8 +288,6 @@
     weekAvg: (v) => `平均 ${v}`,
     weekOf: (d) => `${d} 当周`,
     paperAllDone: '全部完成',
-    payMapTitle: '款项去向',
-    payMapSub: '统计期间按供应商的已付金额。方块越大、颜色越深，金额越高。',
     payPeriod: (a, b) => `图表统计期间：${a} 至 ${b}。`,
     navOverview: '概览', navBudget: '每周预算', navLabour: '人工与薪资',
     pageSub: {

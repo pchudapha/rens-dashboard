@@ -939,7 +939,6 @@ function drawPayments() {
     { n: t.paperInvoice, done: data.filter((r) => r.hasInv).length, todo: noInv.length, todoName: t.invMissing },
     { n: t.paperConfirm, done: paid.filter((r) => r.conf === 'sent').length, todo: noConf.length, todoName: t.confNotSent, na: paid.filter((r) => r.conf === 'na').length }
   ]);
-  drawSupplierMap(inPeriod);
 }
 const fmtMonth = (d) => d.toLocaleDateString(T().htmlLang, { month: 'short', year: 'numeric' });
 const endOfMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59);
@@ -1056,36 +1055,6 @@ function drawRings(items) {
     const tx = svg.append('text').attr('class', 'val').attr('x', cx).attr('y', size + 46).attr('text-anchor', 'middle');
     tx.append('tspan').style('fill', it.todo ? 'var(--bad)' : 'var(--good)').text(it.todo ? `${it.todoName} ${it.todo}` : t.paperAllDone);
     if (it.na) svg.append('text').attr('class', 'lbl').attr('x', cx).attr('y', size + 64).attr('text-anchor', 'middle').text(`${t.confNa} ${it.na}`);
-  });
-}
-
-// treemap: who the money went to over the tracking period
-function drawSupplierMap(paid) {
-  const t = T();
-  const groups = groupBy(paid.filter((r) => r.amt > 0), 'payee').sort((a, b) => b.v - a.v);
-  if (!groups.length) return emptyChart('c-pay-map', t.payNoneOpen);
-  const top = groups.slice(0, 11), rest = groups.slice(11);
-  if (rest.length) top.push({ n: t.others(rest.length), v: d3.sum(rest, (g) => g.v), rows: rest.flatMap((g) => g.rows) });
-  const el = document.getElementById('c-pay-map'), H = el.clientWidth < 600 ? 420 : 300;
-  const { svg, w, show, hide } = frame('c-pay-map', H);
-  svg.attr('aria-label', t.payMapTitle);
-  const all = d3.sum(top, (g) => g.v);
-  const root = d3.hierarchy({ children: top }).sum((d) => d.v || 0).sort((a, b) => b.value - a.value);
-  d3.treemap().size([w, H]).paddingInner(3).round(true)(root);
-  const ramp = d3.interpolateRgb(cssVar('--heat-lo'), cssVar('--heat-hi'));
-  const maxV = top[0].v;
-  root.leaves().forEach((lf) => {
-    const d = lf.data, cw = lf.x1 - lf.x0, ch = lf.y1 - lf.y0, fill = ramp(0.25 + 0.75 * (d.v / maxV));
-    const g = svg.append('g').attr('transform', `translate(${lf.x0},${lf.y0})`);
-    g.append('rect').attr('width', cw).attr('height', ch).attr('rx', 4).style('fill', fill)
-      .on('pointerenter pointermove', (ev) => show(ev, d.n, [[null, t.stPaid, money(d.v)], [null, '%', pct(d.v / all * 100)], [null, t.billsWord, String(d.rows.length)]]))
-      .on('pointerleave', hide);
-    if (cw > 70 && ch > 38) {
-      const ink = inkOn(fill);
-      const name = d.n.length * 6.6 > cw - 16 ? d.n.slice(0, Math.max(3, Math.floor((cw - 16) / 6.6) - 1)) + '…' : d.n;
-      g.append('text').attr('class', 'tm-name').attr('x', 8).attr('y', 18).style('fill', ink).text(name);
-      g.append('text').attr('class', 'tm-val').attr('x', 8).attr('y', 34).style('fill', ink).text(`${moneyK(d.v)} · ${d3.format('.0f')(d.v / all * 100)}%`);
-    }
   });
 }
 
