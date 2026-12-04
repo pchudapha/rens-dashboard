@@ -1069,14 +1069,15 @@ function drawBudget() {
     { label: b.kWeek, value: money(wkBudget), note: range(cur.a, cur.z) },
     { label: b.kPct(goal), value: pct(cogsP), tone: toneOf(cogsP <= goal) }
   ], '');
-  document.getElementById('bg-how-sub').textContent = b.howSub(period);
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  document.getElementById('bg-calc').replaceChildren(...[
-    [b.s1, money(avgM), b.s1how(n)], [b.s2, money(mBudget), b.s2how(goal)], [b.s3, money(dayBudget(now)), b.s3how(daysIn(now), monthName)], [b.s4, money(wkBudget), b.s4how(cur.days), true]
-  ].map(([l, v, how, fin]) => { const li = mk('li', fin ? 'c-final' : ''); li.append(mk('span', 'c-lbl', l), mk('span', 'c-val', v), mk('span', 'c-how', how)); return li; }));
+  // one line for the maths: average sales × target = monthly budget ÷ days = daily budget
+  document.getElementById('bg-calc').replaceChildren(...b.formula(money(avgM), goal, money(mBudget), daysIn(now), money(dayBudget(now)))
+    .map((p) => (Array.isArray(p) ? mk('b', '', p[0]) : document.createTextNode(p))));
   document.getElementById('bg-weeks-title').textContent = b.weeksTitle(monthName);
+  // the month as one bar, a segment per week, as wide as its days
   document.getElementById('bg-weeks').replaceChildren(...weeks.map((w) => {
-    const li = mk('li', w.cur ? 'cur' : ''); li.append(mk('span', 'w-range', range(w.a, w.z)), mk('span', 'w-val', money(w.v)), mk('span', 'w-days', b.daysWord(w.days) + (w.cur ? ' · ' + b.thisWeek : ''))); return li;
+    const li = mk('li', w.cur ? 'cur' : ''); li.style.flexGrow = String(w.days);
+    li.append(mk('span', 'w-range', range(w.a, w.z)), mk('span', 'w-val', money(w.v)), mk('span', 'w-days', w.cur ? b.thisWeek : b.daysWord(w.days))); return li;
   }));
   // budget shared out by this year's purchase mix
   const cats = LINES.filter((l) => l.s === 'COGS').map((l) => ({ n: item(l.n), v: d3.sum(rows, (r) => l.v[r.i]) })).filter((c) => c.v / cogs >= 0.001).sort((a, b) => b.v - a.v);
