@@ -256,7 +256,7 @@
     budgetNext: 'Once the tab exists, send the link and the page can be connected the same way as the P&L.',
     kpi: {
       revenue: (p) => `Revenue (${p})`, gross: 'Gross margin', profit: 'Net profit (loss)', prime: (t) => `Prime cost (target ${t[0]}–${t[1]}%)`,
-      drink: 'Drinks share of sales', vs: (p) => `vs ${p}`, pts: 'pts', noPrior: 'No prior-year data to compare',
+      drink: 'Drinks share of sales', vs: (p) => `vs ${p}`, vsLY: 'vs last year', aMonth: 'a month', pts: 'pts', noPrior: 'No prior-year data to compare',
       drinkNote: (v) => `Drinks ${v} of sales`, drinkNone: 'Not recorded separately this year', ofRev: (v) => `${v} of revenue`, withinTarget: 'Within target', overTarget: 'Over target', withinBench: 'Within benchmark', overBench: 'Over benchmark'
     },
     statusLive: (t) => `Live from Google Sheets · ${t}`, statusSnap: 'Showing saved copy',
@@ -531,7 +531,7 @@
     budgetNext: '工作表建好后，请发送链接，即可用与损益表相同的方式接入本页。',
     kpi: {
       revenue: (p) => `营收（${p}）`, gross: '毛利率', profit: '净利润（亏损）', prime: (t) => `主要成本（目标 ${t[0]}–${t[1]}%）`,
-      drink: '饮品销售占比', vs: (p) => `对比 ${p}`, pts: '个百分点', noPrior: '无上年数据可对比',
+      drink: '饮品销售占比', vs: (p) => `对比 ${p}`, vsLY: '对比去年', aMonth: '每月', pts: '个百分点', noPrior: '无上年数据可对比',
       drinkNote: (v) => `饮品占销售额 ${v}`, drinkNone: '本年未单独记录', ofRev: (v) => `占营收 ${v}`, withinTarget: '在目标范围内', overTarget: '超出目标', withinBench: '在参考区间内', overBench: '超出参考区间'
     },
     statusLive: (t) => `Google 表格实时数据 · ${t}`, statusSnap: '显示已保存的副本',

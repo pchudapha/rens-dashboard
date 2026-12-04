@@ -464,7 +464,7 @@ function kpiCards(id, tiles, cmp) {
     if (x.d) {
       const sp = document.createElement('span'); sp.className = x.d.good ? 'up' : 'down'; sp.textContent = (/^[−-]/.test(x.d.txt) ? '▼ ' : '▲ ') + x.d.txt;
       d.append(sp, document.createTextNode(' ' + cmp));
-    } else d.textContent = x.note || T().kpi.noPrior;
+    } else d.textContent = x.note === undefined ? T().kpi.noPrior : x.note;
     c.appendChild(d);
     return c;
   }));
@@ -472,40 +472,28 @@ function kpiCards(id, tiles, cmp) {
 const ptsDelta = (a, b, higherGood) => ({ txt: (a >= b ? '+' : '−') + d3.format('.1f')(Math.abs(a - b)) + ' ' + T().kpi.pts, good: higherGood ? a >= b : a <= b });
 const emptyChart = (id, msg) => { const el = document.getElementById(id); const p = document.createElement('p'); p.className = 'sub'; p.style.padding = '48px 0'; p.textContent = msg; el.replaceChildren(p); };
 
+// overview KPIs: just the amount and which way it is heading.
+// With last year to compare: change on the same months last year. Without: the trend across this year's months.
 function drawHeader() {
-  const t = T(), rows = yearRows(), tt = total(rows), prev = priorRows();
-  const period = t.period(rows.map((r) => r.m));
-  const take = document.getElementById('takeaway');
-  let parts;
-  if (prev) {
-    const p = total(prev);
-    parts = t.takeCompare({ period, income: money(tt.income), up: tt.income >= p.income, growth: pct(Math.abs((tt.income / p.income - 1) * 100)),
-      profit: money(tt.profit), margin: pct(tt.profitP), prevProfit: money(p.profit), drink: tt.drink ? pct(tt.drinkP) : null });
-  } else {
-    const best = rows.reduce((a, b) => (b.profit > a.profit ? b : a));
-    parts = t.takeSolo({ period, income: money(tt.income), profit: money(tt.profit), margin: pct(tt.profitP),
-      loss: rows.filter((r) => r.profit < 0).length, months: rows.length, best: t.mLabel(best.m), bestProfit: money(best.profit) });
-  }
-  take.replaceChildren(...parts.map((p) => {
-    if (Array.isArray(p)) { const b = document.createElement('b'); b.textContent = p[0]; return b; }
-    return document.createTextNode(p);
-  }));
-
-  const k = t.kpi, pp = prev && total(prev);
-  const cmp = prev ? k.vs(t.period(prev.map((r) => r.m))) : '';
+  const t = T(), k = t.kpi, rows = yearRows(), tt = total(rows), prev = priorRows(), pp = prev && total(prev);
   const share = (v, inc) => (inc ? v / inc * 100 : 0);
-  const costTile = (label, key) => ({ label, value: money(tt[key]), sub: k.ofRev(pct(share(tt[key], tt.income))),
-    d: pp && ptsDelta(share(tt[key], tt.income), share(pp[key], pp.income), false) });
+  const slope = (acc) => { const f = fit(rows.map(acc)); return f ? f.b : null; };
+  // money trend per month; costs are judged by their share of revenue (points per month)
+  const moneyTrend = (acc, upGood) => { const b = slope(acc); return b === null ? null : { txt: signMoneyK(b), good: upGood ? b >= 0 : b <= 0 }; };
+  const ptsTrend = (acc) => { const b = slope(acc); return b === null ? null : { txt: signPts(b), good: b <= 0 }; };
+  const cmp = pp ? k.vsLY : k.aMonth;
+  const costTile = (label, key) => ({ label, value: money(tt[key]), note: '',
+    d: pp ? ptsDelta(share(tt[key], tt.income), share(pp[key], pp.income), false) : ptsTrend((r) => share(r[key], r.income)) });
   kpiCards('kpis-overview', [
-    { label: k.revenue(t.periodShort(rows.map((r) => r.m))), value: money(tt.income), sub: tt.drink ? k.drinkNote(pct(tt.drinkP)) : '',
-      d: pp && { txt: signPct((tt.income / pp.income - 1) * 100), good: tt.income >= pp.income } },
+    { label: k.revenue(t.periodShort(rows.map((r) => r.m))), value: money(tt.income), note: '',
+      d: pp ? { txt: signPct((tt.income / pp.income - 1) * 100), good: tt.income >= pp.income } : moneyTrend((r) => r.income, true) },
     costTile(t.cogs, 'cogs'),
     costTile(t.opex, 'opex'),
     costTile(t.payroll, 'payroll'),
-    { label: k.profit, value: money(tt.profit), tone: toneOf(tt.profit >= 0), sub: k.ofRev(pct(tt.profitP)),
-      d: pp && { txt: (tt.profit >= pp.profit ? '+' : '−') + money(Math.abs(tt.profit - pp.profit)), good: tt.profit >= pp.profit } },
-    { label: k.prime(C.primeTarget), value: pct(tt.primeP), tone: toneOf(tt.primeP <= C.primeTarget[1]),
-      sub: tt.primeP <= C.primeTarget[1] ? k.withinTarget : k.overTarget, d: pp && ptsDelta(tt.primeP, pp.primeP, false) }
+    { label: k.profit, value: money(tt.profit), tone: toneOf(tt.profit >= 0), note: '',
+      d: pp ? { txt: (tt.profit >= pp.profit ? '+' : '−') + money(Math.abs(tt.profit - pp.profit)), good: tt.profit >= pp.profit } : moneyTrend((r) => r.profit, true) },
+    { label: k.prime(C.primeTarget), value: pct(tt.primeP), tone: toneOf(tt.primeP <= C.primeTarget[1]), note: '',
+      d: pp ? ptsDelta(tt.primeP, pp.primeP, false) : ptsTrend((r) => r.primeP) }
   ], cmp);
 }
 
