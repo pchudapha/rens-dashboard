@@ -260,6 +260,9 @@ const priorRows = (y = state.year) => {
 };
 
 /* ---------- chart helpers ---------- */
+// equal card heights on the overview: extra chart height per chart id, set by equalizeOverview()
+const FIT = {};
+const fitH = (id, h) => Math.max(h, FIT[id] || 0);
 function frame(id, h) {
   const el = document.getElementById(id);
   el.replaceChildren();
@@ -472,7 +475,7 @@ function drawHeader() {
 
 /* ---------- charts ---------- */
 function drawRevenue() {
-  const t = T(), rows = yearRows(), H = 290, M = { t: 16, r: 8, b: 28, l: 48 };
+  const t = T(), rows = yearRows(), H = fitH('c-revenue', 290), M = { t: 16, r: 8, b: 28, l: 48 };
   const firstDrink = rows.find((r) => r.drink > 0);
   const compared = rows.some((r) => lastYear(r));
   document.getElementById('rev-sub').textContent = (!firstDrink ? t.revSubFoodOnly : rows[0].drink === 0 ? t.revSubSplit(t.mLabel(firstDrink.m)) : t.revSubAll)
@@ -501,7 +504,7 @@ function drawRevenue() {
 }
 
 function drawYoY() {
-  const t = T(), H = 290, M = { t: 26, r: 8, b: 28, l: 48 };
+  const t = T(), H = fitH('c-yoy', 290), M = { t: 26, r: 8, b: 28, l: 48 };
   // compare the selected year with the one before; if it has none, the latest year that does
   let yb = state.year;
   if (!priorRows(yb)) yb = [...YEARS].reverse().find((y) => priorRows(y));
@@ -559,7 +562,7 @@ function drawProfit() {
 }
 
 function drawStructure() {
-  const t = T(), rows = yearRows(), H = 290, M = { t: 14, r: 8, b: 28, l: 40 };
+  const t = T(), rows = yearRows(), H = fitH('c-structure', 290), M = { t: 14, r: 8, b: 28, l: 40 };
   const { svg, w, show, hide } = frame('c-structure', H);
   svg.attr('aria-label', t.structTitle);
   const x = band(rows, M, w, 0.2);
@@ -599,7 +602,7 @@ function drawStructure() {
 
 // line chart of a % metric against a target band: points at or under the top of the band are green, above it red
 function pctLine(id, rows, acc, color, band, title, name, tipRows, lowerGood = true) {
-  const t = T(), H = 290, M = { t: 26, r: 18, b: 28, l: 40 };
+  const t = T(), H = fitH(id, 290), M = { t: 26, r: 18, b: 28, l: 40 };
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', title);
   const x = d3.scalePoint().domain(rows.map((r) => r.m)).range([M.l + 18, w - M.r - 14]);
@@ -638,10 +641,10 @@ function drawPrime() {
 }
 
 function drawWaterfall() {
-  const t = T(), r = S.find((s) => s.m === state.month);
-  const H = 300, M = { t: 24, r: 6, b: 44, l: 52 };
+  const t = T(), all = state.month === 'all', r = all ? total(yearRows()) : S.find((s) => s.m === state.month);
+  const H = fitH('c-waterfall', 300), M = { t: 24, r: 6, b: 44, l: 52 };
   const { svg, w, show, hide } = frame('c-waterfall', H);
-  svg.attr('aria-label', `${t.wfTitle} ${t.mLabel(r.m)}`);
+  svg.attr('aria-label', `${t.wfTitle} ${all ? t.wfAllYear(state.year) : t.mLabel(r.m)}`);
   const L = t.wfSteps;
   const steps = [{ l: L[0], v: r.income, k: 'total' }, { l: L[1], v: -r.cogs, k: 'neg' }, { l: L[2], v: r.gross, k: 'total' },
     { l: L[3], v: -r.opex, k: 'neg' }, { l: L[4], v: -r.payroll, k: 'neg' }, { l: L[5], v: r.profit, k: 'end' }];
@@ -660,21 +663,37 @@ function drawWaterfall() {
     if (i < steps.length - 1 && steps[i + 1].k === 'neg') svg.append('line').attr('x1', x(i) + x.bandwidth()).attr('x2', x(i + 1))
       .attr('y1', y(s.y1)).attr('y2', y(s.y1)).style('stroke', 'var(--axis)').attr('stroke-dasharray', '3 3');
     const txt = x.bandwidth() < 50 ? kShort(s.v) : moneyK(s.v);
-    if (s.k === 'end') label(svg, x(i) + x.bandwidth() / 2, s.v < 0 ? bot + 15 : top - 8, txt, toneOf(s.v >= 0));
-    else label(svg, x(i) + x.bandwidth() / 2, top - 6, txt);
+    // numbers carry the colour: costs red, gross and net profit green (red if a loss), revenue plain
+    const tone = s.k === 'neg' ? 'bad' : i === 0 ? null : toneOf(s.v >= 0);
+    if (s.k === 'end') label(svg, x(i) + x.bandwidth() / 2, s.v < 0 ? bot + 15 : top - 8, txt, tone);
+    else label(svg, x(i) + x.bandwidth() / 2, top - 6, txt, tone);
     const tx = svg.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', H - M.b + 18);
     s.l.forEach((p, j) => tx.append('tspan').attr('x', x(i) + x.bandwidth() / 2).attr('dy', j ? 14 : 0).text(p));
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
 }
 
+// the six cards at the top of the overview share one height: the tallest card sets it, the others' charts grow to match
+const EQUAL = [['c-revenue', drawRevenue], ['c-yoy', drawYoY], ['c-waterfall', drawWaterfall], ['c-structure', drawStructure], ['c-prime', drawPrime], ['c-opex', drawOpex]];
+function equalizeOverview() {
+  EQUAL.forEach(([id]) => { delete FIT[id]; });
+  const cards = EQUAL.map(([id]) => document.getElementById(id).closest('.card'));
+  if (cards.some((c) => !c.offsetParent) || cards[0].getBoundingClientRect().top !== cards[1].getBoundingClientRect().top) { EQUAL.forEach(([, f]) => f()); return; }
+  EQUAL.forEach(([, f]) => f());
+  const tall = Math.max(...cards.map((c) => c.getBoundingClientRect().height));
+  EQUAL.forEach(([id, f], i) => {
+    const el = document.getElementById(id), cardBox = cards[i].getBoundingClientRect(), pad = parseFloat(getComputedStyle(cards[i]).paddingBottom) || 0;
+    const room = Math.floor(tall - (el.getBoundingClientRect().top - cardBox.top) - pad);
+    FIT[id] = room; f();
+  });
+}
 function drawOpex() {
   const t = T(), rows = yearRows(), idx = rows.map((r) => r.i), inc = d3.sum(rows, (r) => r.income);
   document.getElementById('opex-sub').textContent = t.opexSub(t.period(rows.map((r) => r.m)));
   const items = LINES.filter((l) => l.s === 'Operating').map((l) => ({ n: item(l.n), v: d3.sum(idx, (i) => l.v[i]) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v);
   const top = items.slice(0, 8), rest = items.slice(8);
   if (rest.length) top.push({ n: t.others(rest.length), v: d3.sum(rest, (o) => o.v), other: true });
-  const rowH = 32, H = top.length * rowH + 4;
+  const rowH = Math.max(32, Math.min(52, (fitH('c-opex', 0) - 4) / top.length)), H = Math.max(top.length * rowH + 4, fitH('c-opex', 0));
   const { svg, w, show, hide } = frame('c-opex', H);
   svg.attr('aria-label', t.opexTitle);
   const x = d3.scaleLinear().domain([0, top[0].v]).range([0, w * 0.6]);
@@ -724,8 +743,8 @@ function drawHeat() {
 
 function fillMonths() {
   const t = T(), sel = document.getElementById('wf-month'), rows = yearRows();
-  if (!rows.some((r) => r.m === state.month)) state.month = rows[rows.length - 1].m;
-  sel.replaceChildren(...rows.map((r) => new Option(t.mLabel(r.m), r.m)));
+  if (state.month !== 'all' && !rows.some((r) => r.m === state.month)) state.month = rows[rows.length - 1].m;
+  sel.replaceChildren(new Option(t.wfAllYear(state.year), 'all'), ...rows.map((r) => new Option(t.mLabel(r.m), r.m)));
   sel.value = state.month;
 }
 
@@ -1499,7 +1518,7 @@ function drawChecklist(items) {
 
 /* ---------- pages ---------- */
 const DRAW = {
-  overview: [drawHeader, drawRevenue, drawYoY, fillMonths, drawWaterfall, drawStructure, drawProfit, drawPrime, drawOpex, drawHeat],
+  overview: [drawHeader, drawRevenue, drawYoY, fillMonths, drawWaterfall, drawStructure, drawProfit, drawPrime, drawOpex, drawHeat, equalizeOverview],
   budget: [drawBudget],
   labour: [drawLabourKpis, drawLabourPct, drawPerLabour, drawLabourMix, drawLabourSplit],
   dish: [drawDish],
@@ -1527,6 +1546,7 @@ function render() {
 /* ---------- events ---------- */
 window.addEventListener('hashchange', () => { state.page = pageFromHash(); render(); window.scrollTo(0, 0); });
 document.getElementById('wf-month').addEventListener('change', (e) => { state.month = e.target.value; drawWaterfall(); });
+window.addEventListener('resize', () => { if (state.page === 'overview') { clearTimeout(window.__eq); window.__eq = setTimeout(equalizeOverview, 200); } });
 document.querySelectorAll('#lang-switch button').forEach((b) => b.addEventListener('click', () => { window.I18N.set(b.dataset.lang); render(); }));
 let lastW = 0;
 new ResizeObserver(() => {
