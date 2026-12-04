@@ -141,7 +141,7 @@ td.col-total { background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
 .nav a[aria-current="page"] { color: var(--side-ink); background: rgba(241, 239, 214, .10); font-weight: 500; }
 .nav a[aria-current="page"]::before { content: ""; position: absolute; left: -20px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--gold); }
 .nav a:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
-.nav-sec { margin: 14px 12px 6px; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); opacity: .85; font-weight: 600; }
+.nav-sec { margin: 20px 12px 8px; font-size: 15px; letter-spacing: .02em; color: var(--gold); font-weight: 600; }
 .nav-sec:first-child { margin-top: 0; }
 /* top bar with language switch */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
