@@ -979,35 +979,103 @@ function drawDishSpread(rows, goal, H = 260) {
 }
 
 /* ---------- weekly budget (waiting for data) ---------- */
-// Weekly purchasing budget from the P&L: average monthly sales this year x 12 / 52 = weekly sales; x target % = what can be bought each week
-const WEEKS_PER_MONTH = 52 / 12;
+// Purchase budget from the P&L: average monthly sales this year x target % = monthly budget.
+// Purchases are recorded daily, so the monthly budget is spread over the days of each month (daily budget = monthly / days in month),
+// and a week's budget is the sum of its days. Weeks start on Monday.
+const daysIn = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+const weekStart = (d) => { const s = new Date(d); s.setDate(s.getDate() - ((s.getDay() + 6) % 7)); s.setHours(0, 0, 0, 0); return s; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 function drawBudget() {
   const t = T(), b = t.bg, goal = C.purchaseTarget, y = YEARS[YEARS.length - 1], rows = yearRows(y);
   if (!rows.length) return;
   const n = rows.length, sales = d3.sum(rows, (r) => r.income), cogs = d3.sum(rows, (r) => r.cogs);
-  const avgM = sales / n, wkSales = avgM / WEEKS_PER_MONTH, wkBudget = wkSales * goal / 100;
-  const wkActual = cogs / n / WEEKS_PER_MONTH, gap = wkActual - wkBudget, cogsP = sales ? cogs / sales * 100 : 0;
+  const avgM = sales / n, mBudget = avgM * goal / 100, cogsP = sales ? cogs / sales * 100 : 0, avgCogs = cogs / n;
+  const dayBudget = (d) => mBudget / daysIn(d);
+  const now = today0(), wk0 = weekStart(now);
+  // the weeks of this month (Monday to Sunday, cut at the month's first and last day), each with the budget for its days
+  const first = new Date(now.getFullYear(), now.getMonth(), 1), last = new Date(now.getFullYear(), now.getMonth(), daysIn(now));
+  const weeks = []; for (let s0 = weekStart(first); s0 <= last; s0 = addDays(s0, 7)) {
+    const a = s0 < first ? first : s0, z = addDays(s0, 6) > last ? last : addDays(s0, 6), days = Math.round((z - a) / 864e5) + 1;
+    weeks.push({ a, z, days, v: dayBudget(now) * days, cur: +s0 === +wk0 });
+  }
+  const cur = weeks.find((w) => w.cur), wkDays = d3.range(cur.days).map((i) => addDays(cur.a, i)), wkBudget = cur.v;
   const period = t.period(rows.map((r) => r.m));
+  const monthName = now.toLocaleDateString(t.htmlLang, { month: 'long', year: 'numeric' });
+  const range = (a, z) => `${a.toLocaleDateString(t.htmlLang, { day: 'numeric', month: 'short' })} – ${z.toLocaleDateString(t.htmlLang, { day: 'numeric', month: 'short' })}`;
   kpiCards('kpis-budget', [
     { label: b.kAvg, value: money(avgM), note: b.kAvgNote(period) },
-    { label: b.kBudget, value: money(wkBudget), note: b.kBudgetNote(goal) },
-    { label: b.kActual, value: money(wkActual), tone: toneOf(gap <= 0), sub: gap > 0 ? b.over(money(gap)) : b.under(money(-gap)), note: b.kActualNote },
-    { label: b.kPct, value: pct(cogsP), tone: toneOf(cogsP <= goal), note: b.kPctNote(goal) }
+    { label: b.kMonth, value: money(mBudget), note: b.kMonthNote(goal) },
+    { label: b.kWeek, value: money(wkBudget), note: `${range(cur.a, cur.z)} · ${b.daysWord(cur.days)}` },
+    { label: b.kPct, value: pct(cogsP), tone: toneOf(cogsP <= goal), sub: b.kPctSub(money(avgCogs)), note: b.kPctNote(goal) }
   ], '');
   document.getElementById('bg-how-sub').textContent = b.howSub(period);
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   document.getElementById('bg-calc').replaceChildren(...[
-    [b.s1, money(avgM), b.s1how(n)], [b.s2, money(wkSales), b.s2how], [b.s3, money(wkBudget), b.s3how(goal), true], [b.s4, money(wkBudget * WEEKS_PER_MONTH), b.s4how]
+    [b.s1, money(avgM), b.s1how(n)], [b.s2, money(mBudget), b.s2how(goal)], [b.s3, money(dayBudget(now)), b.s3how(daysIn(now), monthName)], [b.s4, money(wkBudget), b.s4how(cur.days), true]
   ].map(([l, v, how, fin]) => { const li = mk('li', fin ? 'c-final' : ''); li.append(mk('span', 'c-lbl', l), mk('span', 'c-val', v), mk('span', 'c-how', how)); return li; }));
-  // weekly budget shared out by this year's purchase mix
-  const cats = LINES.filter((l) => l.s === 'COGS').map((l) => ({ n: item(l.n), v: d3.sum(rows, (r) => l.v[r.i]) })).filter((c) => c.v > 0).sort((a, b) => b.v - a.v);
+  document.getElementById('bg-weeks-title').textContent = b.weeksTitle(monthName);
+  document.getElementById('bg-weeks').replaceChildren(...weeks.map((w) => {
+    const li = mk('li', w.cur ? 'cur' : ''); li.append(mk('span', 'w-range', range(w.a, w.z)), mk('span', 'w-val', money(w.v)), mk('span', 'w-days', b.daysWord(w.days) + (w.cur ? ' · ' + b.thisWeek : ''))); return li;
+  }));
+  // budget shared out by this year's purchase mix
+  const cats = LINES.filter((l) => l.s === 'COGS').map((l) => ({ n: item(l.n), v: d3.sum(rows, (r) => l.v[r.i]) })).filter((c) => c.v / cogs >= 0.001).sort((a, b) => b.v - a.v);
   const tot = d3.sum(cats, (c) => c.v);
-  listTable('t-bg-cat', [[b.cHeads[0], true], [b.cHeads[1]], [b.cHeads[2]], [b.cHeads[3]]], cats.map((c) => {
-    const share = c.v / tot;
-    return [c.n, pct(share * 100), [money(wkBudget * share), 'strong'], money(wkBudget * share * WEEKS_PER_MONTH)];
-  }).concat([[b.total, '100%', [money(wkBudget), 'strong'], [money(wkBudget * WEEKS_PER_MONTH), 'strong']]]), '');
+  cats.forEach((c) => { c.share = c.v / tot; });
+  drawBudgetMock(wkDays, dayBudget, wkBudget, cats, now, range(cur.a, cur.z));
+  listTable('t-bg-cat', [[b.cHeads[0], true], [b.cHeads[1]], [b.cHeads[2]], [b.cHeads[3]]], cats.map((c) => [c.n, pct(c.share * 100), [money(wkBudget * c.share), 'strong'], money(mBudget * c.share)])
+    .concat([[b.total, '100%', [money(wkBudget), 'strong'], [money(mBudget), 'strong']]]), '');
   document.getElementById('bg-month-sub').textContent = b.monthSub(goal);
   drawBudgetMonths(rows, goal, fillTo('c-bg-month', 't-bg-cat', 300));
+}
+// MOCKUP of the weekly tracker: sample spending until the purchases tab exists
+function drawBudgetMock(days, dayBudget, wkBudget, cats, now, rangeTxt) {
+  const t = T(), b = t.bg, today = Math.round((now - days[0]) / 864e5);
+  const f = [1.3, 0.62, 1.42, 0.88, 0.55, 1.1, 0.4];
+  const spent = days.map((d, i) => (i < today ? dayBudget(d) * f[i] : i === today ? dayBudget(d) * f[i] * 0.5 : 0));
+  const used = d3.sum(spent), left = wkBudget - used, daysLeft = days.length - today, perDay = daysLeft ? left / daysLeft : 0;
+  document.getElementById('bg-mock-sub').textContent = b.mockSub(rangeTxt);
+  const el = document.getElementById('bg-mock');
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  // left: budget, used, left, progress
+  const sum = mk('div', 'mk-sum');
+  const nums = mk('div', 'mk-nums');
+  [[b.mBudget, money(wkBudget), ''], [b.mUsed, money(used), ''], [b.mLeft, money(left), left >= 0 ? 'txt-good' : 'txt-bad']].forEach(([l, v, c]) => {
+    const d = mk('div', 'mk-num'); d.append(mk('span', 'mk-lbl', l), mk('span', 'mk-val ' + c, v)); nums.appendChild(d);
+  });
+  const bar = mk('div', 'mk-bar'); const fill = mk('span'); fill.style.width = Math.min(100, used / wkBudget * 100) + '%'; bar.appendChild(fill);
+  const mark = mk('i', 'mk-today'); mark.style.left = (today + 0.5) / days.length * 100 + '%'; mark.title = b.paceMark; bar.appendChild(mark);
+  sum.append(nums, bar, mk('p', 'mk-note', b.mUsedPct(pct(used / wkBudget * 100))), mk('p', 'mk-note strong', b.mPerDay(daysLeft, money(perDay))));
+  // middle: spending each day against the daily budget
+  const chart = mk('div', 'mk-chart'); chart.id = 'c-bg-mock-days';
+  // right: by category, used against each category's share of the week
+  const catBox = mk('ul', 'mk-cats');
+  const jit = [1.08, 0.82, 1.21, 0.7, 0.95];
+  cats.slice(0, 5).forEach((c, i) => {
+    const bud = wkBudget * c.share, u = used * c.share * jit[i];
+    const li = mk('li'); const head = mk('div', 'mk-cat-head');
+    head.append(mk('span', '', c.n), mk('span', u > bud ? 'txt-bad' : '', `${money(u)} / ${money(bud)}`));
+    const cb = mk('div', 'mk-bar thin'); const cf = mk('span'); cf.style.width = Math.min(100, u / bud * 100) + '%'; cb.appendChild(cf);
+    li.append(head, cb); catBox.appendChild(li);
+  });
+  const col = (title, node) => { const d = mk('div', 'mk-col'); d.append(mk('h3', '', title), node); return d; };
+  el.replaceChildren(col(b.mColWeek, sum), col(b.mColDays, chart), col(b.mColCats, catBox));
+  // daily columns
+  const H = 170, M = { t: 18, r: 4, b: 24, l: 36 };
+  const data = days.map((d, i) => ({ m: String(i), d, v: spent[i], bud: dayBudget(d), past: i <= today }));
+  const { svg, w, show, hide } = frame('c-bg-mock-days', H);
+  const x = d3.scaleBand().domain(data.map((r) => r.m)).range([M.l, w - M.r]).padding(0.28);
+  const yS = d3.scaleLinear().domain([0, d3.max(data, (r) => Math.max(r.v, r.bud)) * 1.25]).nice().range([H - M.b, M.t]);
+  yAxis(svg, yS, M.l, w - M.r, axisMoney, 3);
+  data.forEach((r, i) => {
+    svg.append('text').attr('class', 'lbl').attr('x', x(r.m) + x.bandwidth() / 2).attr('y', H - 8).attr('text-anchor', 'middle').style('fill', i === today ? 'var(--ink)' : null).style('font-weight', i === today ? 700 : null)
+      .text(r.d.toLocaleDateString(t.htmlLang, { weekday: 'short' }));
+    if (r.v) svg.append('path').attr('d', barPath(x(r.m), yS(r.v), x.bandwidth(), yS(0), 3)).style('fill', 'var(--s1)');
+    svg.append('line').attr('x1', x(r.m) - 3).attr('x2', x(r.m) + x.bandwidth() + 3).attr('y1', yS(r.bud)).attr('y2', yS(r.bud)).style('stroke', 'var(--ink)').attr('stroke-dasharray', '4 3');
+    if (r.v) label(svg, x(r.m) + x.bandwidth() / 2, Math.min(yS(r.v), yS(r.bud)) - 5, money(r.v), toneOf(r.v <= r.bud), { anchor: 'middle' });
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', yS(0)).attr('y2', yS(0));
+  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, r.d.toLocaleDateString(t.htmlLang, { weekday: 'long', day: 'numeric', month: 'short' }),
+    [['var(--s1)', b.mUsed, money(r.v)], [null, b.dayBudgetWord, money(r.bud)]]), hide);
 }
 // each month: purchases as a bar, the budget (target % of that month's sales) as a dashed mark
 function drawBudgetMonths(rows, goal, H = 300) {
@@ -1026,7 +1094,7 @@ function drawBudgetMonths(rows, goal, H = 300) {
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
   hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [[null, t.income, money(r.income)], ['var(--s1)', b.actualM, money(r.cogs)],
-    [null, b.budgetM(goal), money(r.bud)], [null, r.cogs > r.bud ? b.overBy : b.underBy, money(Math.abs(r.cogs - r.bud))], [null, b.perWeek, money(r.cogs / WEEKS_PER_MONTH)]]), hide);
+    [null, b.budgetM(goal), money(r.bud)], [null, r.cogs > r.bud ? b.overBy : b.underBy, money(Math.abs(r.cogs - r.bud))]]), hide);
 }
 
 /* ---------- staff reimbursement & payment tracking ---------- */
