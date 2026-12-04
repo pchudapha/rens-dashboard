@@ -464,7 +464,7 @@ function kpiCards(id, tiles, cmp) {
     if (x.d) {
       const sp = document.createElement('span'); sp.className = x.d.good ? 'up' : 'down'; sp.textContent = (/^[−-]/.test(x.d.txt) ? '▼ ' : '▲ ') + x.d.txt;
       d.append(sp, document.createTextNode(' ' + cmp));
-    } else d.textContent = x.note === undefined ? T().kpi.noPrior : x.note;
+    } else d.textContent = x.note || '';
     c.appendChild(d);
     return c;
   }));
@@ -502,6 +502,7 @@ function drawRevenue() {
   const t = T(), rows = yearRows(), H = fitH('c-revenue', 290), M = { t: 16, r: 8, b: 28, l: 48 };
   const firstDrink = rows.find((r) => r.drink > 0);
   const compared = rows.some((r) => lastYear(r));
+  document.querySelectorAll('#c-revenue').forEach((el) => el.closest('.card').querySelectorAll('.legend li.ly').forEach((li) => { li.style.display = compared ? '' : 'none'; }));
   document.getElementById('rev-sub').textContent = (!firstDrink ? t.revSubFoodOnly : rows[0].drink === 0 ? t.revSubSplit(t.mLabel(firstDrink.m)) : t.revSubAll)
     + ' ' + (compared ? t.revRule : t.revRuleNone);
   const { svg, w, show, hide } = frame('c-revenue', H);
@@ -800,14 +801,14 @@ const perTarget = () => 100 / C.labourTarget[1];
 function drawLabourKpis() {
   const t = T(), k = t.labourKpi, rows = yearRows(), prev = priorRows();
   const a = labourTotals(rows), b = prev && labourTotals(prev);
-  const cmp = prev ? t.kpi.vs(t.period(prev.map((r) => r.m))) : '';
+  const cmp = prev ? t.kpi.vsLY : '';
   const chg = (x, y, higherGood) => ({ txt: signPct((x / y - 1) * 100), good: higherGood ? x >= y : x <= y });
   kpiCards('kpis-labour', [
     { label: k.total, value: money(a.all), d: b && chg(a.all, b.all, false) },
-    { label: k.pct, value: pct(a.pct), tone: toneOf(a.pct <= C.labourTarget[1]), sub: a.pct <= C.labourTarget[1] ? t.kpi.withinBench : t.kpi.overBench, d: b && ptsDelta(a.pct, b.pct, false) },
+    { label: k.pct(C.labourTarget), value: pct(a.pct), tone: toneOf(a.pct <= C.labourTarget[1]), d: b && ptsDelta(a.pct, b.pct, false) },
     { label: k.wages, value: money(a.wages), d: b && chg(a.wages, b.wages, false) },
     { label: k.statutory, value: money(a.statutory), d: b && chg(a.statutory, b.statutory, false) },
-    { label: k.per, value: '$' + d3.format('.2f')(a.per), tone: toneOf(a.per >= perTarget()), sub: t.perRule('$' + d3.format('.2f')(perTarget())),
+    { label: k.per, value: '$' + d3.format('.2f')(a.per), tone: toneOf(a.per >= perTarget()),
       d: b && { txt: (a.per >= b.per ? '+' : '−') + '$' + d3.format('.2f')(Math.abs(a.per - b.per)), good: a.per >= b.per } }
   ], cmp);
 }
@@ -908,10 +909,10 @@ function drawDish() {
   const over = priced.filter((d) => d.costP > goal).sort((a, b) => b.costP - a.costP), ok = priced.filter((d) => d.costP <= goal);
   const avg = priced.length ? d3.mean(priced, (d) => d.costP) : null;
   kpiCards('kpis-dish', [
-    { label: k.avg, value: avg == null ? '—' : pct(avg), tone: avg == null ? null : toneOf(avg <= goal), note: k.target(goal) },
-    { label: k.ok, value: `${ok.length} / ${priced.length}`, note: k.okNote(goal) },
-    { label: k.over(goal), value: String(over.length), tone: toneOf(!over.length), note: over.length ? over.slice(0, 2).map((d) => d.n).join(', ') : k.allGood },
-    { label: k.profit, value: priced.length ? money2(d3.mean(priced, (d) => d.price - d.costD)) : '—', note: k.profitNote }
+    { label: k.avg(goal), value: avg == null ? '—' : pct(avg), tone: avg == null ? null : toneOf(avg <= goal) },
+    { label: k.ok, value: `${ok.length} / ${priced.length}` },
+    { label: k.over(goal), value: String(over.length), tone: toneOf(!over.length) },
+    { label: k.profit, value: priced.length ? money2(d3.mean(priced, (d) => d.price - d.costD)) : '—' }
   ], '');
   drawDishProfit(priced);
   document.getElementById('dish-over-sub').textContent = t.dishOverSub(goal);
@@ -968,7 +969,7 @@ function drawDishStatus(parts, pricedN, fullH = 300) {
   const t = T(), id = 'c-dish-status', el = document.getElementById(id);
   parts = parts.filter((p) => p.rows.length);
   const legendH = 24 + parts.length * 28;
-  const size = Math.max(180, Math.min(el.clientWidth - 20, fullH - legendH - 8, 340)), H = Math.max(fullH, size + 8 + legendH);
+  const size = Math.max(180, Math.min(el.clientWidth - 20, fullH - legendH - 40, 290)), H = Math.max(fullH, size + 8 + legendH);
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', t.dishStatusTitle);
   const all = d3.sum(parts, (p) => p.rows.length);
@@ -1063,10 +1064,10 @@ function drawBudget() {
   const monthName = now.toLocaleDateString(t.htmlLang, { month: 'long', year: 'numeric' });
   const range = (a, z) => `${a.toLocaleDateString(t.htmlLang, { day: 'numeric', month: 'short' })} – ${z.toLocaleDateString(t.htmlLang, { day: 'numeric', month: 'short' })}`;
   kpiCards('kpis-budget', [
-    { label: b.kAvg, value: money(avgM), note: b.kAvgNote(period) },
-    { label: b.kMonth, value: money(mBudget), note: b.kMonthNote(goal) },
-    { label: b.kWeek, value: money(wkBudget), note: `${range(cur.a, cur.z)} · ${b.daysWord(cur.days)}` },
-    { label: b.kPct, value: pct(cogsP), tone: toneOf(cogsP <= goal), sub: b.kPctSub(money(avgCogs)), note: b.kPctNote(goal) }
+    { label: b.kAvg, value: money(avgM) },
+    { label: b.kMonth(goal), value: money(mBudget) },
+    { label: b.kWeek, value: money(wkBudget), note: range(cur.a, cur.z) },
+    { label: b.kPct(goal), value: pct(cogsP), tone: toneOf(cogsP <= goal) }
   ], '');
   document.getElementById('bg-how-sub').textContent = b.howSub(period);
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -1243,10 +1244,10 @@ function drawReimb() {
   const owed = data.filter((r) => r.status !== 'paid'), paid = data.filter((r) => r.status === 'paid');
   const staff = groupBy(data, 'staff').sort((a, b) => b.v - a.v), spent = sumAmt(data);
   kpiCards('kpis-reimburse', [
-    { label: k.spent, value: money(spent), note: k.items(data.length, staff.length) },
-    { label: k.owed, value: money(sumAmt(owed)), tone: owed.length ? 'bad' : 'good', note: owed.length ? k.count(owed.length) : k.allPaid },
+    { label: k.spent, value: money(spent), note: k.count(data.length) },
+    { label: k.owed, value: money(sumAmt(owed)), tone: owed.length ? 'bad' : 'good', note: owed.length ? k.count(owed.length) : '' },
     { label: k.paidBack, value: money(sumAmt(paid)), note: k.count(paid.length) },
-    { label: t.reimbTopBuyer, value: staff[0] ? staff[0].n : '—', note: staff[0] ? `${money(staff[0].v)} · ${pct(staff[0].v / spent * 100)}` : '' }
+    { label: t.reimbTopBuyer, value: staff[0] ? staff[0].n : '—', note: staff[0] ? money(staff[0].v) : '' }
   ], '');
   // one colour per category, the same in the tiles and the treemap
   const cats = groupBy(data, 'cat').sort((a, b) => b.v - a.v);
@@ -1386,11 +1387,11 @@ function drawPayments() {
   const noConf = paid.filter((r) => r.conf === 'notSent');
   kpiCards('kpis-payments', [
     { label: k.waiting, value: money(sumAmt(unpaid)), note: k.count(unpaid.length) },
-    { label: k.overdue, value: money(sumAmt(overdue)), tone: overdue.length ? 'bad' : 'good', note: overdue.length ? k.countOldest(overdue.length, -d3.min(overdue, (r) => r.left)) : k.none },
+    { label: k.overdue, value: money(sumAmt(overdue)), tone: overdue.length ? 'bad' : 'good', note: overdue.length ? k.count(overdue.length) : '' },
     { label: k.paidMonth(now.toLocaleDateString(t.htmlLang, { month: 'long', year: 'numeric' })), value: money(sumAmt(paidM)), note: k.count(paidM.length) },
     { label: k.paid(yr), value: money(sumAmt(paidY)), note: k.count(paidY.length) },
-    { label: k.noInvoice, value: String(noInv.length), tone: noInv.length ? 'bad' : 'good', note: noInv.length ? money(sumAmt(noInv)) : k.allInvoices },
-    { label: k.noConfirm, value: String(noConf.length), tone: noConf.length ? 'bad' : 'good', note: noConf.length ? money(sumAmt(noConf)) : k.allConfirmed }
+    { label: k.noInvoice, value: String(noInv.length), tone: noInv.length ? 'bad' : 'good', note: noInv.length ? money(sumAmt(noInv)) : '' },
+    { label: k.noConfirm, value: String(noConf.length), tone: noConf.length ? 'bad' : 'good', note: noConf.length ? money(sumAmt(noConf)) : '' }
   ], '');
   // the tracking period runs from the first month with a payment to this month
   const first = d3.min(paid, (r) => r.paid) || now;
@@ -1554,10 +1555,10 @@ function drawRobot() {
   const now = today0(), rev = d3.sum(live, (r) => r.sub);
   const oldest = open.length ? d3.max(open, (r) => daysFrom(r.date, now)) : 0;
   kpiCards('kpis-robot', [
-    { label: k.revenue(state.robotYear), value: money(rev), note: k.exTax(money(d3.sum(live, (r) => r.amt))) },
-    { label: k.invoices, value: String(live.length), note: live.length ? k.avg(money(rev / live.length)) + (voided.length ? ' · ' + k.voided(voided.length) : '') : '' },
+    { label: k.revenue(state.robotYear), value: money(rev), note: k.exTax },
+    { label: k.invoices, value: String(live.length), note: voided.length ? k.voided(voided.length) : '' },
     { label: k.collected, value: money(sumAmt(paid)), tone: 'good', note: k.count(paid.length) },
-    { label: k.open, value: money(sumAmt(open)), tone: open.length ? 'bad' : 'good', note: open.length ? k.countOldest(open.length, oldest) : k.none }
+    { label: k.open, value: money(sumAmt(open)), tone: open.length ? 'bad' : 'good', note: open.length ? k.count(open.length) : '' }
   ], '');
   drawRobotCollect(live, open, paid, now);
   drawRobotMonths(live, now, fillTo('c-rob-month', 'c-rob-collect', 300));
