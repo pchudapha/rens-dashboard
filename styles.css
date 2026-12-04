@@ -345,3 +345,4 @@ details.more[open] > summary { margin-bottom: 12px; }
 
 /* legend: a coloured dot stands for 'numbers in this colour' */
 .legend b.dot { font-size: 14px; line-height: 1; }
+.legend i.sw-budget { width: 16px; height: 0; border-top: 2px dashed var(--ink); display: inline-block; }

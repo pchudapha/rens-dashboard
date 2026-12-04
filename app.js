@@ -1047,7 +1047,11 @@ const daysIn = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 const weekStart = (d) => { const s = new Date(d); s.setDate(s.getDate() - ((s.getDay() + 6) % 7)); s.setHours(0, 0, 0, 0); return s; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 function drawBudget() {
-  const t = T(), b = t.bg, goal = C.purchaseTarget, y = YEARS[YEARS.length - 1], rows = yearRows(y);
+  const t = T(), b = t.bg, goal = C.purchaseTarget, y = YEARS[YEARS.length - 1];
+  // food only: drink purchases (C.budgetExclude, e.g. Alcohol and Drinks) are taken out of cost of goods on this page
+  const skip = new Set((C.budgetExclude || []).map(norm));
+  const foodLines = LINES.filter((l) => l.s === 'COGS' && !skip.has(norm(l.n)));
+  const rows = yearRows(y).map((r) => ({ ...r, cogs: d3.sum(foodLines, (l) => l.v[r.i]) }));
   if (!rows.length) return;
   const n = rows.length, sales = d3.sum(rows, (r) => r.food), cogs = d3.sum(rows, (r) => r.cogs);
   const avgM = sales / n, mBudget = avgM * goal / 100, cogsP = sales ? cogs / sales * 100 : 0, avgCogs = cogs / n;
@@ -1080,7 +1084,7 @@ function drawBudget() {
     li.append(mk('span', 'w-range', range(w.a, w.z)), mk('span', 'w-val', money(w.v)), mk('span', 'w-days', w.cur ? b.thisWeek : b.daysWord(w.days))); return li;
   }));
   // budget shared out by this year's purchase mix
-  const cats = LINES.filter((l) => l.s === 'COGS').map((l) => ({ n: item(l.n), v: d3.sum(rows, (r) => l.v[r.i]) })).filter((c) => c.v / cogs >= 0.001).sort((a, b) => b.v - a.v);
+  const cats = foodLines.map((l) => ({ n: item(l.n), v: d3.sum(rows, (r) => l.v[r.i]) })).filter((c) => c.v / cogs >= 0.001).sort((a, b) => b.v - a.v);
   const tot = d3.sum(cats, (c) => c.v);
   cats.forEach((c) => { c.share = c.v / tot; });
   drawBudgetMock(wkDays, dayBudget, wkBudget, cats, now, range(cur.a, cur.z));

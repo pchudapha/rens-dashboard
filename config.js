@@ -19,6 +19,8 @@ window.CONFIG = {
   dishCostTarget: 25,
   // Weekly Budget page: purchases (cost of goods sold) should stay at this % of sales.
   purchaseTarget: 25,
+  // Weekly Budget is food only: these cost-of-goods lines from the P&L are left out
+  budgetExclude: ['Alcohol', 'Drinks'],
   // Prime cost reference band (% of income) used across the dashboard.
   primeTarget: [60, 65],
   // Labour cost reference band (% of income) on the Labour & Payroll page.
