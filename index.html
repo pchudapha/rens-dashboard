@@ -224,24 +224,23 @@
         <div class="kpis" id="kpis-payments"></div>
         <div class="grid">
           <article class="card span-7">
-            <div class="card-head"><div><h2 data-i18n="payMonthTitle"></h2><p class="sub" data-i18n="payMonthSub"></p></div></div>
+            <div class="card-head"><div><h2 id="pay-month-title"></h2><p class="sub" data-i18n="payMonthSub"></p></div></div>
             <div class="chart" id="c-pay-month"></div>
           </article>
           <article class="card span-5">
-            <div class="card-head"><div><h2 data-i18n="payPayeeTitle"></h2><p class="sub" id="pay-payee-sub"></p></div></div>
+            <div class="card-head"><div><h2 data-i18n="payBucketTitle"></h2><p class="sub" data-i18n="payBucketSub"></p></div></div>
+            <div class="chart" id="c-pay-bucket"></div>
+          </article>
+          <article class="card span-6">
+            <div class="card-head"><div><h2 data-i18n="payPayeeTitle"></h2><p class="sub" data-i18n="payPayeeSub"></p></div></div>
             <div class="chart" id="c-pay-payee"></div>
           </article>
-          <article class="card span-12">
-            <div class="card-head"><div><h2 data-i18n="payOpenTitle"></h2><p class="sub" id="pay-open-sub"></p></div></div>
-            <div class="tablewrap"><table class="list" id="t-pay"></table></div>
-          </article>
-          <article class="card span-12">
-            <div class="card-head"><div><h2 data-i18n="followTitle"></h2><p class="sub" id="follow-sub"></p></div></div>
-            <div class="tablewrap"><table class="list" id="t-follow"></table></div>
-          </article>
-          <article class="card span-12">
-            <div class="card-head"><div><h2 data-i18n="paidTitle"></h2><p class="sub" id="paid-sub"></p></div></div>
-            <div class="tablewrap"><table class="list" id="t-paid"></table></div>
+          <article class="card span-6">
+            <div class="card-head">
+              <div><h2 data-i18n="paperTitle"></h2><p class="sub" data-i18n="paperSub"></p></div>
+              <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span><span data-i18n="paperDone"></span></li><li><span class="sw" style="background:var(--s3)"></span><span data-i18n="paperTodo"></span></li><li><span class="sw" style="background:var(--s4)"></span><span data-i18n="confNa"></span></li></ul>
+            </div>
+            <div class="chart" id="c-pay-paper"></div>
           </article>
         </div>
       </div>

@@ -903,64 +903,48 @@ function drawPayments() {
   const t = T(), k = t.payKpi;
   const data = tabOrSetup('payments', state.tabs.pay, t.payCols);
   if (!data) return;
-  const now = today0();
-  const thisMonth = (d) => !!d && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  const now = today0(), yr = now.getFullYear();
+  const thisMonth = (d) => !!d && d.getFullYear() === yr && d.getMonth() === now.getMonth();
   const unpaid = data.filter((r) => r.status === 'unpaid').map((r) => ({ ...r, left: r.due ? daysFrom(now, r.due) : null }));
   const overdue = unpaid.filter((r) => r.left !== null && r.left < 0);
-  const paid = data.filter((r) => r.status === 'paid');
-  const paidY = paid.filter((r) => inYear(r.paid || r.due)), paidM = paid.filter((r) => thisMonth(r.paid));
+  // a paid bill with no payment date is counted on its deadline
+  const paid = data.filter((r) => r.status === 'paid').map((r) => ({ ...r, paid: r.paid || r.due }));
+  const paidY = paid.filter((r) => r.paid && r.paid.getFullYear() === yr), paidM = paid.filter((r) => thisMonth(r.paid));
   const noInv = data.filter((r) => !r.hasInv);
   const noConf = paid.filter((r) => r.conf === 'notSent');
   kpiCards('kpis-payments', [
     { label: k.waiting, value: money(sumAmt(unpaid)), note: k.count(unpaid.length) },
     { label: k.overdue, value: money(sumAmt(overdue)), tone: overdue.length ? 'bad' : 'good', note: overdue.length ? k.countOldest(overdue.length, -d3.min(overdue, (r) => r.left)) : k.none },
     { label: k.paidMonth(now.toLocaleDateString(t.htmlLang, { month: 'long', year: 'numeric' })), value: money(sumAmt(paidM)), note: k.count(paidM.length) },
-    { label: k.paid(state.year), value: money(sumAmt(paidY)), note: k.count(paidY.length) },
+    { label: k.paid(yr), value: money(sumAmt(paidY)), note: k.count(paidY.length) },
     { label: k.noInvoice, value: String(noInv.length), tone: noInv.length ? 'bad' : 'good', note: noInv.length ? money(sumAmt(noInv)) : k.allInvoices },
     { label: k.noConfirm, value: String(noConf.length), tone: noConf.length ? 'bad' : 'good', note: noConf.length ? money(sumAmt(noConf)) : k.allConfirmed }
   ], '');
-  drawPayMonths(paid);
-  document.getElementById('pay-payee-sub').textContent = t.payPayeeSub;
+  drawPayMonths(paid, yr);
+  // waiting to pay, grouped by how urgent it is
+  const buckets = [
+    { n: t.bOverdue, rows: overdue, tone: 'bad' },
+    { n: t.bWeek, rows: unpaid.filter((r) => r.left !== null && r.left >= 0 && r.left <= 7), tone: 'warn' },
+    { n: t.bLater, rows: unpaid.filter((r) => r.left !== null && r.left > 7) },
+    { n: t.bNoDate, rows: unpaid.filter((r) => r.left === null) }
+  ].map((b) => ({ ...b, v: sumAmt(b.rows) }));
+  drawBuckets(buckets);
   hbars('c-pay-payee', groupBy(unpaid, 'payee'), 'var(--s2)', t.payPayeeTitle, (o) => [[null, t.total, money(o.v)], [null, t.billsWord, String(o.rows.length)],
     [null, t.nextDue, fmtDate(d3.min(o.rows, (r) => r.due))]]);
-
-  const invCell = (r) => (r.hasInv ? chip('✓ ' + t.invHave, 'good') : chip('✗ ' + t.invMissing, 'bad'));
-  const confCell = (r) => (r.status !== 'paid' ? chip('—', 'muted') : r.conf === 'sent' ? chip('✓ ' + t.confSent, 'good') : r.conf === 'notSent' ? chip('✗ ' + t.confNotSent, 'bad') : chip(t.confNa, 'muted'));
-  const list = unpaid.sort((a, b) => (a.due || Infinity) - (b.due || Infinity));
-  const h = t.payHeads;
-  listTable('t-pay', [[h[0], true], [h[1], true], [h[2]], [h[3], true], [h[4], true], [h[5], true]], list.map((r) => [
-    r.payee, r.inv || '—', money(r.amt), fmtDate(r.due),
-    r.left === null ? chip(t.stNoDeadline, 'muted') : r.left < 0 ? chip(t.stOverdue(-r.left), 'bad') : r.left <= 7 ? chip(t.stDueIn(r.left), 'warn') : chip(t.stUpcoming, 'muted'),
-    invCell(r)
-  ]), t.payNoneOpen);
-  document.getElementById('pay-open-sub').textContent = list.length ? t.payOpenSub(list.length, money(sumAmt(list))) : '';
-
-  // paid bills that still need something: an invoice, or the confirmation email
-  const follow = paid.filter((r) => !r.hasInv || r.conf === 'notSent').sort((a, b) => (b.paid || 0) - (a.paid || 0));
-  const f = t.followHeads;
-  listTable('t-follow', [[f[0], true], [f[1], true], [f[2]], [f[3], true], [f[4], true], [f[5], true]], follow.map((r) => [
-    r.payee, r.inv || '—', money(r.amt), fmtDate(r.paid), invCell(r), confCell(r)
-  ]), t.followNone);
-  document.getElementById('follow-sub').textContent = follow.length ? t.followSub(follow.length, money(sumAmt(follow))) : '';
-
-  // every paid bill, newest first
-  const recent = paid.slice().sort((a, b) => (b.paid || 0) - (a.paid || 0)).slice(0, 15);
-  listTable('t-paid', [[f[0], true], [f[1], true], [f[2]], [f[3], true], [f[4], true], [f[5], true]], recent.map((r) => [
-    r.payee, r.inv || '—', money(r.amt), fmtDate(r.paid), invCell(r), confCell(r)
-  ]), '');
-  document.getElementById('paid-sub').textContent = t.paidSub(Math.min(15, paid.length), paid.length);
+  drawPaperwork(data, paid);
 }
-// amount paid each month of the selected year, by payment date
-function drawPayMonths(paid) {
+// amount paid each month of the year, by payment date
+function drawPayMonths(paid, yr) {
   const t = T(), H = 280, M = { t: 18, r: 8, b: 28, l: 48 };
-  const months = d3.range(12).map((k) => `${state.year}-${String(k + 1).padStart(2, '0')}`);
+  document.getElementById('pay-month-title').textContent = t.payMonthTitle(yr);
+  const months = d3.range(12).map((k) => `${yr}-${String(k + 1).padStart(2, '0')}`);
   const rows = months.map((m) => {
-    const rs = paid.filter((r) => inYear(r.paid) && r.paid.getMonth() + 1 === +m.slice(5));
+    const rs = paid.filter((r) => r.paid && r.paid.getFullYear() === yr && r.paid.getMonth() + 1 === +m.slice(5));
     return { m, v: sumAmt(rs), n: rs.length };
   });
-  if (!d3.sum(rows, (r) => r.v)) return emptyChart('c-pay-month', t.noneThisYear(state.year));
+  if (!d3.sum(rows, (r) => r.v)) return emptyChart('c-pay-month', t.noneThisYear(yr));
   const { svg, w, show, hide } = frame('c-pay-month', H);
-  svg.attr('aria-label', t.payMonthTitle);
+  svg.attr('aria-label', t.payMonthTitle(yr));
   const x = band(rows, M, w, 0.28);
   const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.v) * headroom(x.bandwidth())]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, axisMoney);
@@ -971,6 +955,50 @@ function drawPayMonths(paid) {
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
   hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.stPaid, money(r.v)], [null, t.billsWord, String(r.n)]]), hide);
+}
+function drawBuckets(buckets) {
+  const t = T(), rowH = 52, H = buckets.length * rowH;
+  const { svg, w, show, hide } = frame('c-pay-bucket', H);
+  svg.attr('aria-label', t.payBucketTitle);
+  const x = d3.scaleLinear().domain([0, d3.max(buckets, (b) => b.v) || 1]).range([0, w * 0.62]);
+  buckets.forEach((b, i) => {
+    const g = svg.append('g').attr('transform', `translate(0,${i * rowH})`);
+    g.append('text').attr('class', 'lbl').attr('y', 14).style('fill', 'var(--ink)').text(`${b.n} · ${t.payKpi.count(b.rows.length)}`);
+    g.append('rect').attr('y', 22).attr('height', 16).attr('rx', 3).attr('width', Math.max(2, x(b.v))).style('fill', 'var(--s1)')
+      .on('pointerenter pointermove', (ev) => show(ev, b.n, [[null, t.total, money(b.v)], [null, t.billsWord, String(b.rows.length)]])).on('pointerleave', hide);
+    const lab = g.append('text').attr('class', 'val').attr('x', Math.max(2, x(b.v)) + 8).attr('y', 35).text(money(b.v));
+    if (b.tone === 'bad' && b.v) lab.style('fill', 'var(--bad)');
+    if (b.tone === 'warn' && b.v) lab.style('fill', 'var(--warn)');
+  });
+}
+// paperwork: share of bills with an invoice on file, and of paid bills with the confirmation sent
+function drawPaperwork(data, paid) {
+  const t = T();
+  const rows = [
+    { n: t.paperInvoice, parts: [[t.invHave, data.filter((r) => r.hasInv).length, 'var(--s1)', 'good'], [t.invMissing, data.filter((r) => !r.hasInv).length, 'var(--s3)', 'bad']] },
+    { n: t.paperConfirm, parts: [[t.confSent, paid.filter((r) => r.conf === 'sent').length, 'var(--s1)', 'good'], [t.confNotSent, paid.filter((r) => r.conf === 'notSent').length, 'var(--s3)', 'bad'],
+      [t.confNa, paid.filter((r) => r.conf === 'na').length, 'var(--s4)', null]] }
+  ];
+  const rowH = 78, H = rows.length * rowH;
+  const { svg, w, show, hide } = frame('c-pay-paper', H);
+  svg.attr('aria-label', t.paperTitle);
+  rows.forEach((row, i) => {
+    const all = d3.sum(row.parts, (p) => p[1]) || 1;
+    const g = svg.append('g').attr('transform', `translate(0,${i * rowH})`);
+    g.append('text').attr('class', 'lbl').attr('y', 14).style('fill', 'var(--ink)').style('font-weight', 600).text(row.n);
+    let acc = 0;
+    row.parts.forEach(([name, n, color]) => {
+      const x0 = acc / all * w, wd = n / all * w;
+      if (wd > 0) g.append('rect').attr('x', x0 + (acc ? 1 : 0)).attr('y', 22).attr('height', 18).attr('width', Math.max(0, wd - (acc ? 1 : 0))).style('fill', color)
+        .on('pointerenter pointermove', (ev) => show(ev, `${row.n} · ${name}`, [[color, t.billsWord, String(n)], [null, '%', pct(n / all * 100)]])).on('pointerleave', hide);
+      acc += n;
+    });
+    const tx = g.append('text').attr('class', 'val').attr('y', 60);
+    row.parts.forEach(([name, n, , tone], j) => {
+      tx.append('tspan').attr('dx', j ? 14 : 0).style('fill', tone && n ? `var(--${tone})` : 'var(--ink)').text(`${name} ${n}`);
+      tx.append('tspan').attr('class', 'lbl').attr('dx', 4).text(`(${d3.format('.0f')(n / all * 100)}%)`);
+    });
+  });
 }
 
 /* ---------- pages ---------- */
@@ -989,7 +1017,7 @@ function showPage() {
   document.querySelectorAll('#nav a').forEach((a) => (a.dataset.page === pg ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.getElementById('page-title').textContent = names[pg];
   document.getElementById('page-sub').textContent = t.pageSub[pg];
-  document.querySelector('.head .controls').hidden = pg === 'budget' || pg === 'dish' || (pg === 'reimburse' && !state.tabs.reimb) || (pg === 'payments' && !state.tabs.pay);
+  document.querySelector('.head .controls').hidden = pg === 'budget' || pg === 'dish' || pg === 'payments' || (pg === 'reimburse' && !state.tabs.reimb);
   document.title = `${names[pg]} · Rens Cafe & Bistro`;
 }
 function render() {
