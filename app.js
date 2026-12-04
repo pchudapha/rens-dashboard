@@ -617,7 +617,7 @@ function drawOpex() {
   top.forEach((o, i) => {
     const g = svg.append('g').attr('transform', `translate(0,${i * rowH})`);
     g.append('text').attr('class', 'lbl').attr('y', 11).style('fill', 'var(--ink)').text(o.n);
-    g.append('rect').attr('y', 16).attr('height', 10).attr('rx', 3).attr('width', Math.max(3, x(o.v))).style('fill', o.other ? 'var(--prev)' : 'var(--s2)')
+    g.append('rect').attr('y', 16).attr('height', 10).attr('rx', 3).attr('width', Math.max(3, x(o.v))).style('fill', o.other ? 'var(--prev)' : 'var(--s1)')
       .on('pointerenter pointermove', (ev) => show(ev, o.n, [[null, t.total, money(o.v)], [null, t.avgMonth, money(o.v / rows.length)], [null, t.ofRevenue, pct(o.v / inc * 100)]]))
       .on('pointerleave', hide);
     g.append('text').attr('class', 'val').attr('x', Math.max(3, x(o.v)) + 8).attr('y', 25).text(`${money(o.v)} · ${pct(o.v / inc * 100)}`);
@@ -884,12 +884,12 @@ function drawReimb() {
   ], '');
   const tip = (o) => {
     const open = o.rows.filter((r) => r.status === 'pending' || r.status === 'approved');
-    return [[null, t.total, money(o.v)], [null, t.reimbPaidWord, money(sumAmt(o.rows.filter((r) => r.status === 'paid')))], [null, t.reimbOpenWord, money(sumAmt(open))], [null, t.claimsWord, String(o.rows.length)]];
+    return [[null, t.total, money(o.v)], [null, t.reimbPaidWord, money(sumAmt(o.rows.filter((r) => r.status === 'paid')))], [null, t.reimbOpenWord, money(sumAmt(open))], [null, t.claimsWord, t.reimbKpi.count(o.rows.length)]];
   };
   document.getElementById('reimb-staff-sub').textContent = t.reimbStaffSub(state.year);
   document.getElementById('reimb-cat-sub').textContent = t.reimbCatSub(state.year);
   hbars('c-reimb-staff', groupBy(claimsY, 'staff'), 'var(--s1)', t.reimbStaffTitle, tip);
-  hbars('c-reimb-cat', groupBy(claimsY, 'cat'), 'var(--s3)', t.reimbCatTitle, tip);
+  hbars('c-reimb-cat', groupBy(claimsY, 'cat'), 'var(--s1)', t.reimbCatTitle, tip);
   const open = [...pending, ...approved].sort((a, b) => a.date - b.date);
   const h = t.reimbHeads;
   listTable('t-reimb', [[h[0], true], [h[1], true], [h[2], true], [h[3], true], [h[4]], [h[5], true], [h[6]]], open.map((r) => [
@@ -933,7 +933,7 @@ function drawPayments() {
     { n: t.bLater, rows: unpaid.filter((r) => r.left !== null && r.left > 7), color: 'var(--s3)' },
     { n: t.bNoDate, rows: unpaid.filter((r) => r.left === null), color: 'var(--s4)' }
   ].map((b) => ({ ...b, v: sumAmt(b.rows) })));
-  hbars('c-pay-payee', groupBy(unpaid, 'payee'), 'var(--s2)', t.payPayeeTitle, (o) => [[null, t.total, money(o.v)], [null, t.billsWord, String(o.rows.length)],
+  hbars('c-pay-payee', groupBy(unpaid, 'payee'), 'var(--s1)', t.payPayeeTitle, (o) => [[null, t.total, money(o.v)], [null, t.billsWord, t.payKpi.count(o.rows.length)],
     [null, t.nextDue, fmtDate(d3.min(o.rows, (r) => r.due))]]);
   drawRings([
     { n: t.paperInvoice, done: data.filter((r) => r.hasInv).length, todo: noInv.length, todoName: t.invMissing },
@@ -962,7 +962,7 @@ function drawPayMonths(paid, start, now) {
     barLabel(svg, x(r.m), x.bandwidth(), y(Math.max(0, r.v)), r.v ? moneyK(r.v) : '$0');
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.stPaid, money(r.v)], [null, t.billsWord, String(r.n)]]), hide);
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.stPaid, money(r.v)], [null, t.billsWord, t.payKpi.count(r.n)]]), hide);
 }
 
 // area line: amount paid each week (weeks start on Monday)
@@ -1005,7 +1005,7 @@ function drawPayWeeks(paid, start, now) {
       const [px] = d3.pointer(ev);
       const r = rows.reduce((a, b) => (Math.abs(x(b.wk) - px) < Math.abs(x(a.wk) - px) ? b : a));
       cross.attr('x1', x(r.wk)).attr('x2', x(r.wk)).style('visibility', 'visible');
-      show(ev, t.weekOf(fmtWk(r.wk)), [['var(--s1)', t.stPaid, money(r.v)], [null, t.billsWord, String(r.n)]]);
+      show(ev, t.weekOf(fmtWk(r.wk)), [['var(--s1)', t.stPaid, money(r.v)], [null, t.billsWord, t.payKpi.count(r.n)]]);
     })
     .on('pointerleave', () => { cross.style('visibility', 'hidden'); hide(); });
 }
@@ -1022,7 +1022,7 @@ function drawUrgency(parts) {
   const pie = d3.pie().sort(null).value((p) => p.v).padAngle(0.012);
   g.selectAll('path').data(pie(parts)).join('path').attr('d', d3.arc().innerRadius(r * 0.62).outerRadius(r).cornerRadius(3))
     .style('fill', (d) => d.data.color)
-    .on('pointerenter pointermove', (ev, d) => show(ev, d.data.n, [[d.data.color, t.total, money(d.data.v)], [null, t.billsWord, String(d.data.rows.length)], [null, '%', pct(d.data.v / all * 100)]]))
+    .on('pointerenter pointermove', (ev, d) => show(ev, d.data.n, [[d.data.color, t.total, money(d.data.v)], [null, t.billsWord, t.payKpi.count(d.data.rows.length)], [null, t.shareWord, pct(d.data.v / all * 100)]]))
     .on('pointerleave', hide);
   g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).text(moneyK(all));
   g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 24).text(t.payKpi.waiting);
@@ -1048,7 +1048,7 @@ function drawRings(items) {
     const arc = d3.arc().innerRadius(r * 0.78).outerRadius(r).startAngle(0).cornerRadius(r);
     g.append('path').attr('d', arc.endAngle(2 * Math.PI)()).style('fill', 'var(--line)');
     g.append('path').attr('d', arc.endAngle(2 * Math.PI * share)()).style('fill', 'var(--s1)')
-      .on('pointerenter pointermove', (ev) => show(ev, it.n, [['var(--s1)', t.paperDone, String(it.done)], [null, it.todoName, String(it.todo)], ...(it.na ? [[null, t.confNa, String(it.na)]] : [])]))
+      .on('pointerenter pointermove', (ev) => show(ev, it.n, [['var(--s1)', t.paperDone, t.payKpi.count(it.done)], [null, it.todoName, t.payKpi.count(it.todo)], ...(it.na ? [[null, t.confNa, t.payKpi.count(it.na)]] : [])]))
       .on('pointerleave', hide);
     g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 9).style('fill', it.todo ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(share * 100) + '%');
     svg.append('text').attr('class', 'lbl').attr('x', cx).attr('y', size + 26).attr('text-anchor', 'middle').style('fill', 'var(--ink)').style('font-weight', 600).text(it.n);
