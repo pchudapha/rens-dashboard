@@ -9,6 +9,9 @@ window.CONFIG = {
   // Optional tabs for the Staff Reimbursement and Payment Tracking pages (matched by tab name).
   reimbursementsTab: 'Reimbursements',
   paymentsTab: 'Payments',
+  // Optional recipe tab for the Cost per Dish page, and the food cost % a dish should stay at or under.
+  dishTab: 'Cost per Dish',
+  dishCostTarget: 30,
   // Prime cost reference band (% of income) used across the dashboard.
   primeTarget: [60, 65],
   // Labour cost reference band (% of income) on the Labour & Payroll page.
