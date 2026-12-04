@@ -1605,14 +1605,14 @@ function drawRobotMonths(live, now, H = 300) {
 function drawRobotCollect(live, open, paid, now) {
   const t = T(), el = document.getElementById('c-rob-collect'), all = sumAmt(live), got = sumAmt(paid);
   const share = all ? got / all * 100 : 100;
-  const size = 190, r = size / 2;
+  const size = 250, r = size / 2;
   const top = elx('div', 'rc-top'), ring = elx('div', 'rc-ring');
   const svg = d3.select(ring).append('svg').attr('viewBox', `0 0 ${size} ${size}`).attr('width', size).attr('height', size).attr('role', 'img').attr('aria-label', t.robCollectTitle);
-  const g = svg.append('g').attr('transform', `translate(${r},${r})`), arc = d3.arc().innerRadius(r * 0.76).outerRadius(r).cornerRadius(4);
+  const g = svg.append('g').attr('transform', `translate(${r},${r})`), arc = d3.arc().innerRadius(r * 0.78).outerRadius(r).cornerRadius(5);
   g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 })).style('fill', 'var(--line)');
   g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 * share / 100 })).style('fill', 'var(--s1)');
-  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).style('font-size', '30px').style('fill', open.length ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(Math.floor(share)) + '%');
-  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 28).text(t.robCollectedWord);
+  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 8).style('font-size', '40px').style('fill', open.length ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(Math.floor(share)) + '%');
+  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 34).style('font-size', '14px').text(t.robCollectedWord);
   const dl = elx('dl', 'rc-sum');
   [[t.robBilled, money(all), ''], [t.robPaidWord, money(got), 'txt-good'], [t.robOpenWord, money(all - got), open.length ? 'txt-bad' : 'txt-good']].forEach(([a, b, c]) => { dl.append(elx('dt', '', a), elx('dd', c, b)); });
   top.append(dl);
