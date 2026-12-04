@@ -1206,14 +1206,7 @@ function drawReimb() {
   drawReimbPayback(data);
   hbars('c-reimb-store', groupBy(data, 'store'), 'var(--s1)', t.reimbStoreTitle,
     (o) => [[null, t.total, money(o.v)], [null, t.reimbItemsWord, t.reimbKpi.count(o.rows.length)], [null, t.reimbTopItem, (o.rows.slice().sort((a, b) => b.amt - a.amt)[0] || {}).item || '—']],
-    { limit: 8, fill: true, height: fillTo('c-reimb-store', 'c-reimb-pay', 0) });
-  document.querySelectorAll('#reimburse details.more').forEach((d) => { d.open = false; });
-  const h = t.reimbHeads, list = data.slice().sort((a, b) => b.date - a.date || a.staff.localeCompare(b.staff));
-  listTable('t-reimb', [[h[0], true], [h[1], true], [h[2], true], [h[3], true], [h[4], true], [h[5]], [h[6], true]], list.map((r) => [
-    fmtDate(r.date), r.staff, r.store, r.cat, [r.item || '—', 'wrap'], money(r.amt),
-    r.status === 'paid' ? chip('✓ ' + t.reimbPaidWord, 'good') : chip(t.reimbOwedWord, 'bad')
-  ]), '');
-  document.getElementById('reimb-all-sub').textContent = t.reimbAllSub(list.length, money(sumAmt(list)));
+    { limit: 8, fill: true, height: fillTo('c-reimb-store', 't-reimb-pay', 0) });
 }
 // each staff member's purchases, one bar split by category
 function drawReimbStaff(data, cats, color, fullH = 0) {
@@ -1276,22 +1269,23 @@ function drawReimbCats(cats, color, fullH = 260) {
   });
 }
 // paying staff back: one row per person with what is still owed
+// paying staff back: a ring for the share paid back overall, and a table per person
 function drawReimbPayback(data) {
-  const t = T(), el = document.getElementById('c-reimb-pay'), now = today0();
-  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  const ul = mk('ul', 'payback');
+  const t = T(), now = today0(), all = sumAmt(data), owedAll = sumAmt(data.filter((r) => r.status !== 'paid'));
+  const share = all ? (all - owedAll) / all * 100 : 100;
+  const size = 150, { svg, w } = frame('c-reimb-ring', size + 8);
+  svg.attr('aria-label', t.reimbPayTitle);
+  const g = svg.append('g').attr('transform', `translate(${w / 2},${size / 2 + 4})`), r = size / 2, arc = d3.arc().innerRadius(r * 0.74).outerRadius(r).cornerRadius(4);
+  g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 })).style('fill', 'var(--line)');
+  g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 * share / 100 })).style('fill', 'var(--s1)');
+  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 2).style('font-size', '26px').style('fill', owedAll ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(share) + '%');
+  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 22).text(t.reimbPaidBackWord);
   const owedOf = (s) => sumAmt(s.rows.filter((r) => r.status !== 'paid'));
-  groupBy(data, 'staff').sort((a, b) => owedOf(b) - owedOf(a) || b.v - a.v).forEach((s) => {
-    const owe = s.rows.filter((r) => r.status !== 'paid'), oweAmt = sumAmt(owe), paidAmt = s.v - oweAmt;
-    const li = mk('li', owe.length ? 'pb-bad' : 'pb-good');
-    const head = mk('div', 'pb-head');
-    head.append(mk('span', 'pb-dot'), mk('span', 'pb-name', s.n),
-      mk('span', 'pb-status', owe.length ? `${t.reimbOwedWord} ${money(oweAmt)} · ${t.reimbOldest(daysFrom(d3.min(owe, (r) => r.date), now))}` : '✓ ' + t.reimbAllPaidBadge));
-    const bar = mk('div', 'ck-bar'); const f = mk('span'); f.style.width = (s.v ? paidAmt / s.v * 100 : 100) + '%'; bar.appendChild(f);
-    li.append(head, bar, mk('p', 'ck-sub', t.reimbPaidOf(money(paidAmt), money(s.v), t.reimbKpi.count(s.rows.length))));
-    ul.appendChild(li);
-  });
-  el.replaceChildren(ul);
+  const h = t.reimbPayHeads;
+  listTable('t-reimb-pay', [[h[0], true], [h[1]], [h[2]], [h[3]]], groupBy(data, 'staff').sort((a, b) => owedOf(b) - owedOf(a) || b.v - a.v).map((s) => {
+    const owe = s.rows.filter((r) => r.status !== 'paid'), oweAmt = sumAmt(owe);
+    return [s.n, money(s.v), money(s.v - oweAmt), owe.length ? [`${money(oweAmt)} · ${t.reimbOldest(daysFrom(d3.min(owe, (r) => r.date), now))}`, 'neg strong'] : ['✓ ' + t.reimbAllPaidBadge, 'pos strong']];
+  }), '');
 }
 
 function drawPayments() {
