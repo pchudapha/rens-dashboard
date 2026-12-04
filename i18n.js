@@ -163,6 +163,8 @@
     dishCostWord: 'Final cost',
     dishPriceEnd: 'Grey number = selling price',
     dishCut: (v) => `Cut ${v}`,
+    labourSplitTitle: 'Where payroll goes',
+    labourSplitSub: (p) => `Each payroll line as a share of total payroll, ${p}.`,
     navOverview: 'Overview', navBudget: 'Weekly Budget', navLabour: 'Labour & Payroll',
     pageSub: {
       overview: 'Profit & loss at a glance: revenue, cost of goods, expenses and payroll.',
@@ -367,6 +369,8 @@
     dishCostWord: '最终成本',
     dishPriceEnd: '灰色数字 = 售价',
     dishCut: (v) => `需降低 ${v}`,
+    labourSplitTitle: '薪资构成',
+    labourSplitSub: (p) => `各薪资项目占薪资总额的比例，${p}。`,
     navOverview: '概览', navBudget: '每周预算', navLabour: '人工与薪资',
     pageSub: {
       overview: '损益概览：营收、销售成本、运营费用与人工费用。',

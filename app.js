@@ -751,6 +751,37 @@ function drawLabourKpis() {
       d: b && { txt: (a.per >= b.per ? '+' : '−') + '$' + d3.format('.2f')(Math.abs(a.per - b.per)), good: a.per >= b.per } }
   ], cmp);
 }
+// where the selected year's payroll goes, one slice per payroll line in the P&L
+function drawLabourSplit() {
+  const t = T(), id = 'c-labour-split', rows = yearRows(), idx = rows.map((r) => r.i);
+  document.getElementById('labour-split-sub').textContent = t.labourSplitSub(t.period(rows.map((r) => r.m)));
+  const parts = LINES.filter((l) => l.s === 'Payroll').map((l) => ({ n: item(l.n), v: d3.sum(idx, (i) => l.v[i]) })).filter((p) => p.v > 0).sort((a, b) => b.v - a.v);
+  const all = d3.sum(parts, (p) => p.v);
+  if (!all) return emptyChart(id, t.noneThisYear(state.year));
+  const cols = d3.quantize(d3.interpolateRgb(cssVar('--s1'), cssVar('--s4')), Math.max(2, parts.length));
+  parts.forEach((p, i) => { p.color = cols[i]; });
+  const el = document.getElementById(id), fullH = fillTo(id, 'c-labour-mix', 300);
+  const legendH = 18 + parts.length * 26;
+  const size = Math.max(160, Math.min(el.clientWidth - 20, fullH - legendH - 8, 300)), H = Math.max(fullH, size + 8 + legendH);
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', t.labourSplitTitle);
+  const top0 = Math.max(4, (H - size - legendH) / 2), r = size / 2;
+  const g = svg.append('g').attr('transform', `translate(${w / 2},${top0 + r})`);
+  g.selectAll('path').data(d3.pie().sort(null).value((p) => p.v).padAngle(0.012)(parts)).join('path')
+    .attr('d', d3.arc().innerRadius(r * 0.62).outerRadius(r).cornerRadius(3)).style('fill', (d) => d.data.color)
+    .on('pointerenter pointermove', (ev, d) => show(ev, d.data.n, [[d.data.color, t.total, money(d.data.v)], [null, t.shareWord, pct(d.data.v / all * 100)]]))
+    .on('pointerleave', hide);
+  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).style('font-size', size < 220 ? '20px' : null).text(kShort(all));
+  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', size < 220 ? 20 : 24).text(t.payroll);
+  const lw = Math.min(w, 300), x0 = Math.max(0, (w - lw) / 2);
+  parts.forEach((p, i) => {
+    const row = svg.append('g').attr('transform', `translate(${x0},${top0 + size + 26 + i * 26})`);
+    row.append('rect').attr('y', -10).attr('width', 10).attr('height', 10).attr('rx', 2).style('fill', p.color);
+    row.append('text').attr('class', 'lbl').attr('x', 18).style('fill', 'var(--ink)').text(p.n);
+    row.append('text').attr('class', 'val').attr('x', lw - 52).attr('text-anchor', 'end').text(money(p.v));
+    row.append('text').attr('class', 'lbl').attr('x', lw).attr('text-anchor', 'end').style('fill', 'var(--muted)').text(pct(p.v / all * 100));
+  });
+}
 function drawLabourPct() {
   const t = T();
   pctLine('c-labour-pct', yearRows(), (r) => r.payP, 'var(--s1)', C.labourTarget, t.labourPctTitle, t.labourWord,
@@ -1220,7 +1251,7 @@ function drawChecklist(items) {
 const DRAW = {
   overview: [drawHeader, drawRevenue, drawYoY, fillMonths, drawWaterfall, drawStructure, drawProfit, drawPrime, drawOpex, drawHeat],
   budget: [drawBudget],
-  labour: [drawLabourKpis, drawLabourPct, drawPerLabour, drawLabourMix],
+  labour: [drawLabourKpis, drawLabourPct, drawPerLabour, drawLabourMix, drawLabourSplit],
   dish: [drawDish],
   reimburse: [drawReimb],
   payments: [drawPayments]
