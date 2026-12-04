@@ -12,7 +12,7 @@ let MONTHS = [], LINES = [], S = [], YEARS = [];
 const PAGES = ['overview', 'budget', 'labour', 'dish', 'reimburse', 'payments'];
 const ALIAS = { pnl: 'overview', menu: 'dish' };
 const pageFromHash = () => { const h = (location.hash || '').slice(1); return PAGES.includes(h) ? h : ALIAS[h] || 'overview'; };
-const state = { year: null, month: null, source: null, page: pageFromHash(), tabs: { reimb: null, pay: null, dish: null } };
+const state = { year: null, month: null, source: null, page: pageFromHash(), reimbMonth: null, tabs: { reimb: null, pay: null, dish: null } };
 
 /* ---------- loading ---------- */
 const SECTIONS = { 'INCOME': 'Income', 'COST OF GOODS SOLD': 'COGS', 'Operating Expenses': 'Operating', 'Payroll Expenses': 'Payroll' };
@@ -223,14 +223,21 @@ async function loadCostTab() {
 }
 async function loadTabs() {
   const [r, p, d] = await Promise.all([
-    loadTab(C.reimbursementsTab, ['date', 'staff', 'amount', 'status']),
+    loadTab(C.reimbursementsTab, [['员工', 'staff'], ['总金额', '金额', 'amount', 'total']]),
     loadTab(C.paymentsTab, [['payee', '收款人'], 'amount', ['paid?', 'paid', 'status']]),
     loadCostTab()
   ]);
   return {
     dish: d,
-    reimb: r && r.map((o) => ({ date: parseDate(o['date']), staff: o['staff'] || '—', cat: o['category'] || '—', desc: o['description'] || '',
-      amt: toNum(o['amount']), status: reimbStatus(o['status']), paid: parseDate(pickCol(o, ['paid date', 'date paid'])) })).filter((x) => x.amt && x.date),
+    // one row per item a staff member bought: 员工 staff, 发票日期 receipt date, Store, 费用类型 category, 费用细节 item,
+    // 金额 + GST + PST + Bottle Deposit = 总金额 total, Paid? checkbox, Payment Date, Invoice, Confirmation Sent
+    reimb: r && r.map((o) => {
+      const total = toNum(pickCol(o, ['总金额', 'total', 'amount'])) || toNum(o['金额']) + toNum(o['gst 5%']) + toNum(o['pst 7%']) + toNum(o['bottle deposit']);
+      return { date: parseDate(pickCol(o, ['发票日期', 'date'])), staff: pickCol(o, ['员工', 'staff']) || '—', store: (o['store'] || '').trim() || '—',
+        cat: pickCol(o, ['费用类型', 'category']) || '—', item: pickCol(o, ['费用细节', 'item', 'description']), amt: total,
+        status: payStatus(pickCol(o, ['paid?', 'paid', 'status'])), paid: parseDate(pickCol(o, ['payment date', 'paid date'])),
+        hasInv: hasMark(o['invoice']), conf: confState(pickCol(o, ['confirmation sent', 'confirmation'])) };
+    }).filter((x) => x.amt && x.date),
     pay: p && p.map((o) => ({ due: parseDate(pickCol(o, ['deadline', 'due date', 'due'])), payee: pickCol(o, ['payee', '收款人']) || '—',
       inv: pickCol(o, ['invoice #', 'invoice no', 'invoice no.', 'invoice number']), amt: toNum(o['amount']),
       status: payStatus(pickCol(o, ['paid?', 'paid', 'status'])), paid: parseDate(pickCol(o, ['payment date', 'paid date', 'date paid'])),
@@ -1167,36 +1174,124 @@ function listTable(id, heads, rows, emptyMsg) {
   table.replaceChildren(thead, tbody);
 }
 
+// Staff reimbursement: what staff bought, and whether they have been paid back
 function drawReimb() {
   const t = T(), k = t.reimbKpi;
-  const data = tabOrSetup('reimburse', state.tabs.reimb, t.reimbCols);
-  if (!data) return;
-  const now = today0();
-  const pending = data.filter((r) => r.status === 'pending'), approved = data.filter((r) => r.status === 'approved');
-  const paidY = data.filter((r) => r.status === 'paid' && inYear(r.paid || r.date));
-  const claimsY = data.filter((r) => inYear(r.date) && r.status !== 'rejected');
-  const oldest = (rows) => (rows.length ? daysFrom(d3.min(rows, (r) => r.date), now) : 0);
+  const all = tabOrSetup('reimburse', state.tabs.reimb, t.reimbCols);
+  if (!all) return;
+  const months = [...new Set(all.map((r) => d3.timeFormat('%Y-%m')(r.date)))].sort();
+  if (state.reimbMonth && !months.includes(state.reimbMonth)) state.reimbMonth = null;
+  const seg = document.getElementById('reimb-months');
+  seg.replaceChildren(...[null, ...months].map((m) => {
+    const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = m ? t.mLabel(m) : t.allWord;
+    bt.setAttribute('aria-pressed', String(state.reimbMonth === m)); bt.addEventListener('click', () => { state.reimbMonth = m; drawReimb(); }); return bt;
+  }));
+  const data = state.reimbMonth ? all.filter((r) => d3.timeFormat('%Y-%m')(r.date) === state.reimbMonth) : all;
+  const owed = data.filter((r) => r.status !== 'paid'), paid = data.filter((r) => r.status === 'paid');
+  const noInv = data.filter((r) => !r.hasInv), noConf = paid.filter((r) => r.conf === 'notSent');
+  const staffN = new Set(data.map((r) => r.staff)).size;
   kpiCards('kpis-reimburse', [
-    { label: k.pending, value: money(sumAmt(pending)), note: pending.length ? k.countOldest(pending.length, oldest(pending)) : k.none },
-    { label: k.approved, value: money(sumAmt(approved)), note: approved.length ? k.countOldest(approved.length, oldest(approved)) : k.none },
-    { label: k.paid(state.year), value: money(sumAmt(paidY)), note: k.count(paidY.length) },
-    { label: k.claims(state.year), value: money(sumAmt(claimsY)), note: k.count(claimsY.length) }
+    { label: k.spent, value: money(sumAmt(data)), note: k.items(data.length, staffN) },
+    { label: k.owed, value: money(sumAmt(owed)), tone: owed.length ? 'bad' : 'good', note: owed.length ? k.count(owed.length) : k.allPaid },
+    { label: k.paidBack, value: money(sumAmt(paid)), note: k.count(paid.length) },
+    { label: k.noInv, value: String(noInv.length), tone: noInv.length ? 'bad' : 'good', note: noInv.length ? money(sumAmt(noInv)) : k.allInv },
+    { label: k.noConf, value: String(noConf.length), tone: noConf.length ? 'bad' : 'good', note: noConf.length ? money(sumAmt(noConf)) : k.allConf }
   ], '');
-  const tip = (o) => {
-    const open = o.rows.filter((r) => r.status === 'pending' || r.status === 'approved');
-    return [[null, t.total, money(o.v)], [null, t.reimbPaidWord, money(sumAmt(o.rows.filter((r) => r.status === 'paid')))], [null, t.reimbOpenWord, money(sumAmt(open))], [null, t.claimsWord, t.reimbKpi.count(o.rows.length)]];
-  };
-  document.getElementById('reimb-staff-sub').textContent = t.reimbStaffSub(state.year);
-  document.getElementById('reimb-cat-sub').textContent = t.reimbCatSub(state.year);
-  hbars('c-reimb-staff', groupBy(claimsY, 'staff'), 'var(--s1)', t.reimbStaffTitle, tip);
-  hbars('c-reimb-cat', groupBy(claimsY, 'cat'), 'var(--s1)', t.reimbCatTitle, tip);
-  const open = [...pending, ...approved].sort((a, b) => a.date - b.date);
-  const h = t.reimbHeads;
-  listTable('t-reimb', [[h[0], true], [h[1], true], [h[2], true], [h[3], true], [h[4]], [h[5], true], [h[6]]], open.map((r) => [
-    fmtDate(r.date), r.staff, r.cat, [r.desc, 'wrap'], money(r.amt),
-    chip(r.status === 'pending' ? t.stPending : t.stApproved, r.status === 'pending' ? 'warn' : 'info'), t.days(daysFrom(r.date, now))
-  ]), t.reimbNoneOpen);
-  document.getElementById('reimb-open-sub').textContent = open.length ? t.reimbOpenSub(open.length, money(sumAmt(open))) : '';
+  // one colour per category, the same in both charts
+  const cats = groupBy(data, 'cat').sort((a, b) => b.v - a.v);
+  const cols = d3.quantize(d3.interpolateRgb(cssVar('--s1'), cssVar('--s4')), Math.max(2, cats.length));
+  const color = new Map(cats.map((c, i) => [c.n, cols[i]]));
+  drawReimbCats(cats, color, 0);
+  drawReimbStaff(data, cats, color, fillTo('c-reimb-staff', 'c-reimb-cat', 0));
+  drawReimbPayback(data);
+  hbars('c-reimb-store', groupBy(data, 'store'), 'var(--s1)', t.reimbStoreTitle,
+    (o) => [[null, t.total, money(o.v)], [null, t.reimbItemsWord, t.reimbKpi.count(o.rows.length)], [null, t.reimbTopItem, (o.rows.slice().sort((a, b) => b.amt - a.amt)[0] || {}).item || '—']],
+    { limit: 8, fill: true, height: fillTo('c-reimb-store', 'c-reimb-pay', 0) });
+  document.querySelectorAll('#reimburse details.more').forEach((d) => { d.open = false; });
+  const h = t.reimbHeads, list = data.slice().sort((a, b) => b.date - a.date || a.staff.localeCompare(b.staff));
+  listTable('t-reimb', [[h[0], true], [h[1], true], [h[2], true], [h[3], true], [h[4], true], [h[5]], [h[6], true]], list.map((r) => [
+    fmtDate(r.date), r.staff, r.store, r.cat, [r.item || '—', 'wrap'], money(r.amt),
+    r.status === 'paid' ? chip('✓ ' + t.reimbPaidWord, 'good') : chip(t.reimbOwedWord, 'bad')
+  ]), '');
+  document.getElementById('reimb-all-sub').textContent = t.reimbAllSub(list.length, money(sumAmt(list)));
+}
+// each staff member's purchases, one bar split by category
+function drawReimbStaff(data, cats, color, fullH = 0) {
+  const t = T(), id = 'c-reimb-staff';
+  const staff = groupBy(data, 'staff').sort((a, b) => b.v - a.v);
+  if (!staff.length) return emptyChart(id, t.reimbNone);
+  const el = document.getElementById(id), labelW = Math.min(110, el.clientWidth * 0.25), legendH = 18 * Math.ceil(cats.length / 3) + 10;
+  const rowH = Math.max(40, Math.min(64, (fullH - legendH - 6) / staff.length)), H = Math.max(fullH, staff.length * rowH + legendH + 6);
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', t.reimbStaffTitle);
+  const x = d3.scaleLinear().domain([0, staff[0].v]).range([labelW, w - 70]);
+  staff.forEach((s, i) => {
+    const yy = i * rowH;
+    const mid = yy + rowH / 2;
+    svg.append('text').attr('class', 'lbl').attr('x', labelW - 10).attr('y', mid + 4).attr('text-anchor', 'end').style('fill', 'var(--ink)').text(s.n);
+    let x0 = labelW;
+    cats.forEach((c) => {
+      const v = d3.sum(s.rows.filter((r) => r.cat === c.n), (r) => r.amt);
+      if (!v) return;
+      const wd = x(v) - labelW;
+      svg.append('rect').attr('x', x0).attr('y', mid - 11).attr('height', 22).attr('width', Math.max(1, wd)).style('fill', color.get(c.n))
+        .on('pointerenter pointermove', (ev) => show(ev, `${s.n} · ${c.n}`, [[color.get(c.n), t.total, money(v)], [null, t.shareWord, pct(v / s.v * 100)],
+          ...s.rows.filter((r) => r.cat === c.n).sort((a, b) => b.amt - a.amt).slice(0, 4).map((r) => [null, '· ' + (r.item || '—'), money(r.amt)])]))
+        .on('pointerleave', hide);
+      x0 += wd;
+    });
+    svg.append('text').attr('class', 'val').attr('x', x0 + 8).attr('y', mid + 4).text(money(s.v));
+  });
+  const ly = staff.length * rowH + 14, colW = (w - labelW) / 3;
+  cats.forEach((c, i) => {
+    const g = svg.append('g').attr('transform', `translate(${labelW + (i % 3) * colW},${ly + Math.floor(i / 3) * 18})`);
+    g.append('rect').attr('y', -9).attr('width', 10).attr('height', 10).attr('rx', 2).style('fill', color.get(c.n));
+    g.append('text').attr('class', 'lbl').attr('x', 16).style('fill', 'var(--ink)').text(c.n);
+  });
+}
+// what was bought: donut by category
+function drawReimbCats(cats, color, fullH = 260) {
+  const t = T(), id = 'c-reimb-cat';
+  const all = d3.sum(cats, (c) => c.v);
+  if (!all) return emptyChart(id, t.reimbNone);
+  const el = document.getElementById(id), legendH = 18 + cats.length * 26;
+  const size = Math.max(150, Math.min(el.clientWidth - 20, fullH - legendH - 8, 260)), H = Math.max(fullH, size + 8 + legendH);
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', t.reimbCatTitle);
+  const top0 = Math.max(4, (H - size - legendH) / 2), r = size / 2;
+  const g = svg.append('g').attr('transform', `translate(${w / 2},${top0 + r})`);
+  g.selectAll('path').data(d3.pie().sort(null).value((c) => c.v).padAngle(0.012)(cats)).join('path')
+    .attr('d', d3.arc().innerRadius(r * 0.62).outerRadius(r).cornerRadius(3)).style('fill', (d) => color.get(d.data.n))
+    .on('pointerenter pointermove', (ev, d) => show(ev, d.data.n, [[color.get(d.data.n), t.total, money(d.data.v)], [null, t.shareWord, pct(d.data.v / all * 100)], [null, t.reimbItemsWord, t.reimbKpi.count(d.data.rows.length)]]))
+    .on('pointerleave', hide);
+  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).style('font-size', size < 220 ? '20px' : null).text(money(all));
+  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', size < 220 ? 20 : 24).text(t.reimbSpentWord);
+  const lw = Math.min(w, 300), x0 = Math.max(0, (w - lw) / 2);
+  cats.forEach((c, i) => {
+    const row = svg.append('g').attr('transform', `translate(${x0},${top0 + size + 26 + i * 26})`);
+    row.append('rect').attr('y', -10).attr('width', 10).attr('height', 10).attr('rx', 2).style('fill', color.get(c.n));
+    row.append('text').attr('class', 'lbl').attr('x', 18).style('fill', 'var(--ink)').text(c.n);
+    row.append('text').attr('class', 'val').attr('x', lw - 52).attr('text-anchor', 'end').text(money(c.v));
+    row.append('text').attr('class', 'lbl').attr('x', lw).attr('text-anchor', 'end').style('fill', 'var(--muted)').text(pct(c.v / all * 100));
+  });
+}
+// paying staff back: one row per person with what is still owed
+function drawReimbPayback(data) {
+  const t = T(), el = document.getElementById('c-reimb-pay'), now = today0();
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const ul = mk('ul', 'payback');
+  const owedOf = (s) => sumAmt(s.rows.filter((r) => r.status !== 'paid'));
+  groupBy(data, 'staff').sort((a, b) => owedOf(b) - owedOf(a) || b.v - a.v).forEach((s) => {
+    const owe = s.rows.filter((r) => r.status !== 'paid'), oweAmt = sumAmt(owe), paidAmt = s.v - oweAmt;
+    const li = mk('li', owe.length ? 'pb-bad' : 'pb-good');
+    const head = mk('div', 'pb-head');
+    head.append(mk('span', 'pb-dot'), mk('span', 'pb-name', s.n),
+      mk('span', 'pb-status', owe.length ? `${t.reimbOwedWord} ${money(oweAmt)} · ${t.reimbOldest(daysFrom(d3.min(owe, (r) => r.date), now))}` : '✓ ' + t.reimbAllPaidBadge));
+    const bar = mk('div', 'ck-bar'); const f = mk('span'); f.style.width = (s.v ? paidAmt / s.v * 100 : 100) + '%'; bar.appendChild(f);
+    li.append(head, bar, mk('p', 'ck-sub', t.reimbPaidOf(money(paidAmt), money(s.v), t.reimbKpi.count(s.rows.length))));
+    ul.appendChild(li);
+  });
+  el.replaceChildren(ul);
 }
 
 function drawPayments() {
@@ -1379,7 +1474,7 @@ function showPage() {
   document.querySelectorAll('#nav a').forEach((a) => (a.dataset.page === pg ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.getElementById('page-title').textContent = names[pg];
   document.getElementById('page-sub').textContent = t.pageSub[pg];
-  document.querySelector('.head .controls').hidden = pg === 'budget' || pg === 'dish' || pg === 'payments' || (pg === 'reimburse' && !state.tabs.reimb);
+  document.querySelector('.head .controls').hidden = pg === 'budget' || pg === 'dish' || pg === 'payments' || pg === 'reimburse';
   document.title = `${names[pg]} · Rens Cafe & Bistro`;
 }
 function render() {

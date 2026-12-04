@@ -227,20 +227,29 @@
         <p class="sub" data-i18n="tabSetupNext"></p>
       </div>
       <div class="page-body" id="reimburse-body" hidden>
+        <div class="seg period-seg" role="group" id="reimb-months"></div>
         <div class="kpis" id="kpis-reimburse"></div>
         <div class="grid">
-          <article class="card span-6">
-            <div class="card-head"><div><h2 data-i18n="reimbStaffTitle"></h2><p class="sub" id="reimb-staff-sub"></p></div></div>
+          <article class="card span-7">
+            <div class="card-head"><div><h2 data-i18n="reimbStaffTitle"></h2><p class="sub" data-i18n="reimbStaffSub"></p></div></div>
             <div class="chart" id="c-reimb-staff"></div>
           </article>
-          <article class="card span-6">
-            <div class="card-head"><div><h2 data-i18n="reimbCatTitle"></h2><p class="sub" id="reimb-cat-sub"></p></div></div>
+          <article class="card span-5">
+            <div class="card-head"><div><h2 data-i18n="reimbCatTitle"></h2><p class="sub" data-i18n="reimbCatSub"></p></div></div>
             <div class="chart" id="c-reimb-cat"></div>
           </article>
-          <article class="card span-12">
-            <div class="card-head"><div><h2 data-i18n="reimbOpenTitle"></h2><p class="sub" id="reimb-open-sub"></p></div></div>
-            <div class="tablewrap"><table class="list" id="t-reimb"></table></div>
+          <article class="card span-7">
+            <div class="card-head"><div><h2 data-i18n="reimbStoreTitle"></h2><p class="sub" data-i18n="reimbStoreSub"></p></div></div>
+            <div class="chart" id="c-reimb-store"></div>
           </article>
+          <article class="card span-5">
+            <div class="card-head"><div><h2 data-i18n="reimbPayTitle"></h2><p class="sub" data-i18n="reimbPaySub"></p></div></div>
+            <div id="c-reimb-pay"></div>
+          </article>
+          <details class="card span-12 more">
+            <summary><h2 data-i18n="reimbAllTitle"></h2><span class="sub" id="reimb-all-sub"></span></summary>
+            <div class="tablewrap"><table class="list" id="t-reimb"></table></div>
+          </details>
         </div>
       </div>
     </section>
