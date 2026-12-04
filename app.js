@@ -832,14 +832,37 @@ function drawDish() {
   drawDishOver(over, goal);
   document.getElementById('dish-spread-sub').textContent = t.dishSpreadSub(goal);
   drawDishSpread(priced, goal);
-  hbars('c-dish-profit', priced.map((d) => ({ n: d.n, v: d.price - d.costD, rows: [d] })), 'var(--s1)', t.dishProfitTitle,
-    (o) => [[null, t.dishHeads[1], money2(o.rows[0].price)], [null, t.dishHeads[2], money2(o.rows[0].costD)], [null, t.dishHeads[3], pct(o.rows[0].costP)]], { money: money2, noShare: true, limit: 10, noOthers: true });
+  drawDishProfit(priced);
+  document.querySelectorAll('#dish details.more').forEach((d) => { d.open = false; });
   const h = t.dishHeads;
   const list = data.slice().sort((a, b) => (b.costP ?? -1) - (a.costP ?? -1));
   listTable('t-dish', [[h[0], true], [h[1]], [h[2]], [h[3]], [h[4]]], list.map((d) => [
     d.n, d.price ? money2(d.price) : '—', d.costD ? money2(d.costD) : '—',
     d.price ? [pct(d.costP), d.costP > goal ? 'neg strong' : 'pos strong'] : '—', d.price ? money2(d.price - d.costD) : '—'
   ]), '');
+}
+// top 10 by profit: each bar is the selling price, split into final cost and profit
+function drawDishProfit(rows) {
+  const t = T(), id = 'c-dish-profit';
+  if (!rows.length) return emptyChart(id, t.dishNoPrices);
+  rows = rows.map((d) => ({ ...d, profit: d.price - d.costD })).sort((a, b) => b.profit - a.profit).slice(0, 10);
+  const el = document.getElementById(id);
+  const rowH = 34, labelW = Math.min(190, el.clientWidth * 0.4), H = rows.length * rowH + 4;
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', t.dishProfitTitle);
+  const x = d3.scaleLinear().domain([0, d3.max(rows, (d) => d.price)]).range([labelW, w - 64]);
+  rows.forEach((d, i) => {
+    const yy = i * rowH;
+    svg.append('text').attr('class', 'lbl').attr('x', labelW - 10).attr('y', yy + 19).attr('text-anchor', 'end').style('fill', 'var(--ink)').text(d.n);
+    svg.append('rect').attr('x', labelW).attr('y', yy + 8).attr('height', 16).attr('width', Math.max(1, x(d.profit) - labelW)).style('fill', 'var(--s1)');
+    svg.append('rect').attr('x', x(d.profit)).attr('y', yy + 8).attr('height', 16).attr('width', Math.max(0, x(d.price) - x(d.profit))).style('fill', 'var(--s3)');
+    svg.append('text').attr('class', 'val').attr('x', labelW + 6).attr('y', yy + 20).style('fill', '#fff').text(money2(d.profit));
+    svg.append('text').attr('class', 'lbl').attr('x', x(d.price) + 6).attr('y', yy + 20).style('fill', 'var(--muted)').text(money2(d.price));
+    svg.append('rect').attr('x', 0).attr('y', yy).attr('width', w).attr('height', rowH).style('fill', 'transparent')
+      .on('pointerenter pointermove', (ev) => show(ev, d.n, [[null, t.dishHeads[1], money2(d.price)], ['var(--s3)', t.dishHeads[2], money2(d.costD)],
+        ['var(--s1)', t.dishHeads[4], money2(d.profit)], [null, t.dishHeads[3], pct(d.costP)]]))
+      .on('pointerleave', hide);
+  });
 }
 // donut: how many priced dishes are on target
 function drawDishStatus(parts, pricedN) {
