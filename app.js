@@ -1204,9 +1204,30 @@ function drawReimb() {
   drawReimbCats(cats, color, 0);
   drawReimbStaff(data, cats, color, fillTo('c-reimb-staff', 'c-reimb-cat', 0));
   drawReimbPayback(data);
-  hbars('c-reimb-store', groupBy(data, 'store'), 'var(--s1)', t.reimbStoreTitle,
-    (o) => [[null, t.total, money(o.v)], [null, t.reimbItemsWord, t.reimbKpi.count(o.rows.length)], [null, t.reimbTopItem, (o.rows.slice().sort((a, b) => b.amt - a.amt)[0] || {}).item || '—']],
-    { limit: 8, fill: true, height: fillTo('c-reimb-store', 't-reimb-pay', 0) });
+  drawReimbStores(data, fillTo('c-reimb-store', 't-reimb-pay', 300));
+}
+// top 5 stores by amount, as columns
+function drawReimbStores(data, H = 300) {
+  const t = T(), id = 'c-reimb-store', all = sumAmt(data);
+  const rows = groupBy(data, 'store').filter((o) => o.v > 0).sort((a, b) => b.v - a.v).slice(0, 5).map((o) => ({ ...o, m: o.n }));
+  if (!rows.length) return emptyChart(id, t.reimbNone);
+  const M = { t: 26, r: 8, b: 44, l: 48 };
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', t.reimbStoreTitle);
+  const x = d3.scaleBand().domain(rows.map((r) => r.m)).range([M.l, w - M.r]).padding(0.32);
+  const y = d3.scaleLinear().domain([0, rows[0].v * 1.15]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, axisMoney);
+  // store names under the columns, wrapped onto two lines when long
+  const wrap = (txt, max) => { const words = txt.split(' '), out = ['']; words.forEach((wd) => { const cur = out[out.length - 1]; if (cur && (cur + ' ' + wd).length > max && out.length < 2) out.push(wd); else out[out.length - 1] = cur ? cur + ' ' + wd : wd; }); return out; };
+  rows.forEach((r) => {
+    svg.append('path').attr('d', barPath(x(r.m), y(r.v), x.bandwidth(), y(0))).style('fill', 'var(--s1)');
+    label(svg, x(r.m) + x.bandwidth() / 2, y(r.v) - 6, money(r.v), null, { anchor: 'middle' });
+    const tx = svg.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').style('fill', 'var(--ink)');
+    wrap(r.n, Math.max(8, Math.floor(x.step() / 7))).forEach((ln, i) => tx.append('tspan').attr('x', x(r.m) + x.bandwidth() / 2).attr('y', H - M.b + 16 + i * 14).text(ln));
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, r.n, [['var(--s1)', t.total, money(r.v)], [null, t.shareWord, pct(r.v / all * 100)], [null, t.reimbItemsWord, t.reimbKpi.count(r.rows.length)],
+    ...r.rows.slice().sort((a, b) => b.amt - a.amt).slice(0, 3).map((o) => [null, '· ' + (o.item || '—'), money(o.amt)])]), hide);
 }
 // each staff member's purchases, one bar split by category
 function drawReimbStaff(data, cats, color, fullH = 0) {
