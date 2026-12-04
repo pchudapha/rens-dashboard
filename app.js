@@ -9,10 +9,12 @@ const signPct = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + d3.format('.1f')(Mat
 const axisMoney = (v) => (v < 0 ? '−$' : '$') + d3.format('~s')(Math.abs(v));
 
 let MONTHS = [], LINES = [], S = [], YEARS = [];
-const PAGES = ['overview', 'budget', 'labour', 'dish', 'reimburse', 'payments'];
+const PAGES = ['overview', 'budget', 'labour', 'dish', 'reimburse', 'payments', 'robot'];
+// which business each page belongs to (sidebar section and the line above the title)
+const ROBOT_PAGES = new Set(['robot']);
 const ALIAS = { pnl: 'overview', menu: 'dish' };
 const pageFromHash = () => { const h = (location.hash || '').slice(1); return PAGES.includes(h) ? h : ALIAS[h] || 'overview'; };
-const state = { year: null, month: null, source: null, page: pageFromHash(), reimbMonth: null, tabs: { reimb: null, pay: null, dish: null } };
+const state = { year: null, month: null, source: null, page: pageFromHash(), reimbMonth: null, robotYear: null, tabs: { reimb: null, pay: null, dish: null, robot: null } };
 
 /* ---------- loading ---------- */
 const SECTIONS = { 'INCOME': 'Income', 'COST OF GOODS SOLD': 'COGS', 'Operating Expenses': 'Operating', 'Payroll Expenses': 'Payroll' };
@@ -171,6 +173,9 @@ function htmlGrid(doc) {
       while (line[c] !== undefined) c++;
       const cs = +td.getAttribute('colspan') || 1, rs = +td.getAttribute('rowspan') || 1;
       td.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+      // checkboxes are drawn as icons: read them as TRUE / FALSE
+      const box = td.querySelector('use'), ref = box ? box.getAttribute('href') || box.getAttribute('xlink:href') || '' : '';
+      if (/checkbox/.test(ref)) td.textContent = /unchecked/.test(ref) ? 'FALSE' : 'TRUE';
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) {
         const row = grid[r + i] = grid[r + i] || [];
         row[c + j] = i === 0 && j === 0 ? td.textContent.trim() : '';
@@ -208,6 +213,35 @@ function shapeCostBlocks(grid) {
   }));
   return out.length ? out : null;
 }
+// find a tab's gid by name from the sheet's HTML view; fallback if the name is not there
+async function gidOf(name, fallback) {
+  try {
+    const page = await (await fetch(sheetHtml('htmlview'), { cache: 'no-store' })).text();
+    const m = [...page.matchAll(/name:\s*"((?:[^"\\]|\\.)*)"[^}]*?gid:\s*"(\d+)"/g)].find((x) => norm(x[1].replace(/\\x26/g, '&')) === norm(name));
+    if (m) return m[2];
+  } catch (e) { /* use the fallback */ }
+  return fallback;
+}
+const dmy = (v) => { const m = String(v || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? new Date(+m[3], m[2] - 1, +m[1]) : parseDate(v); };
+/* Ren Robot invoices: Invoice No, Invoice Date (day/month/year), Customer, Subtotal, Tax, Total, Paid (checkbox), Remark.
+   Read from the HTML view because gviz drops dates it cannot read as month/day. */
+async function loadRobotTab() {
+  try {
+    const gid = await gidOf(C.robotTab, C.robotGid);
+    if (!gid) return null;
+    const grid = htmlGrid(await fetchHtml(sheetHtml(`htmlview/sheet?headers=false&gid=${gid}`)));
+    const hr = grid.findIndex((r) => r && r.some((v) => norm(v) === 'customer') && r.some((v) => norm(v) === 'total'));
+    if (hr < 0) return null;
+    const keys = grid[hr].map(norm), col = (r, ...names) => { for (const n of names) { const i = keys.indexOf(n); if (i >= 0 && r[i]) return r[i]; } return ''; };
+    const out = grid.slice(hr + 1).map((r) => {
+      const sub = toNum(col(r, 'subtotal')), tax = toNum(col(r, 'tax')), tot = toNum(col(r, 'total')) || sub + tax;
+      return { no: col(r, 'invoice no', 'invoice no.', 'invoice #', 'invoice'), date: dmy(col(r, 'invoice date', 'date')), cust: col(r, 'customer') || '—',
+        sub: sub || tot - tax, tax, amt: tot, status: payStatus(col(r, 'paid', 'paid?', 'status')), remark: col(r, 'remark', 'remarks', 'note'),
+        void: /void|cancel/i.test(col(r, 'remark', 'remarks', 'note')) };
+    }).filter((x) => x.amt && x.date);
+    return out.length ? out : null;
+  } catch (e) { return null; }
+}
 async function loadCostTab() {
   try {
     let gid = C.dishGid;
@@ -222,13 +256,15 @@ async function loadCostTab() {
   } catch (e) { return null; }
 }
 async function loadTabs() {
-  const [r, p, d] = await Promise.all([
+  const [r, p, d, rb] = await Promise.all([
     loadTab(C.reimbursementsTab, [['员工', 'staff'], ['总金额', '金额', 'amount', 'total']]),
     loadTab(C.paymentsTab, [['payee', '收款人'], 'amount', ['paid?', 'paid', 'status']]),
-    loadCostTab()
+    loadCostTab(),
+    loadRobotTab()
   ]);
   return {
     dish: d,
+    robot: rb,
     // one row per item a staff member bought: 员工 staff, 发票日期 receipt date, Store, 费用类型 category, 费用细节 item,
     // 金额 + GST + PST + Bottle Deposit = 总金额 total, Paid? checkbox, Payment Date, Invoice, Confirmation Sent
     reimb: r && r.map((o) => {
@@ -1511,6 +1547,113 @@ function drawChecklist(items) {
   el.replaceChildren(ul);
 }
 
+// Ren Robot revenue: invoices by month, what has been collected, top customers, unpaid invoices by age
+function drawRobot() {
+  const t = T(), k = t.robKpi;
+  const all = tabOrSetup('robot', state.tabs.robot, t.robotCols);
+  if (!all) return;
+  const years = [...new Set(all.map((r) => String(r.date.getFullYear())))].sort();
+  if (!state.robotYear || !years.includes(state.robotYear)) state.robotYear = years[years.length - 1];
+  const seg = document.getElementById('robot-years');
+  seg.style.display = years.length < 2 ? 'none' : '';
+  seg.replaceChildren(...years.map((y) => {
+    const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = y;
+    bt.setAttribute('aria-pressed', String(state.robotYear === y)); bt.addEventListener('click', () => { state.robotYear = y; drawRobot(); }); return bt;
+  }));
+  const inYear = all.filter((r) => String(r.date.getFullYear()) === state.robotYear);
+  const voided = inYear.filter((r) => r.void), live = inYear.filter((r) => !r.void);
+  const paid = live.filter((r) => r.status === 'paid'), open = live.filter((r) => r.status !== 'paid');
+  const now = today0(), rev = d3.sum(live, (r) => r.sub);
+  const oldest = open.length ? d3.max(open, (r) => daysFrom(r.date, now)) : 0;
+  kpiCards('kpis-robot', [
+    { label: k.revenue(state.robotYear), value: money(rev), note: k.exTax(money(d3.sum(live, (r) => r.amt))) },
+    { label: k.invoices, value: String(live.length), note: live.length ? k.avg(money(rev / live.length)) + (voided.length ? ' · ' + k.voided(voided.length) : '') : '' },
+    { label: k.collected, value: money(sumAmt(paid)), tone: 'good', note: k.count(paid.length) },
+    { label: k.open, value: money(sumAmt(open)), tone: open.length ? 'bad' : 'good', note: open.length ? k.countOldest(open.length, oldest) : k.none }
+  ], '');
+  drawRobotCollect(live, open, paid, now);
+  drawRobotMonths(live, now, fillTo('c-rob-month', 'c-rob-collect', 300));
+  drawRobotAge(open, now);
+  const ageH = document.getElementById('c-rob-age').offsetHeight;
+  hbars('c-rob-cust', groupBy(live.map((r) => ({ ...r, amt: r.sub })), 'cust'), 'var(--s1)', t.robCustTitle,
+    (o) => [[null, t.robRevWord, money(o.v)], [null, t.robInvWord, String(o.rows.length)], [null, t.robOpenWord, money(d3.sum(o.rows.filter((r) => r.status !== 'paid'), (r) => r.amt))]], { limit: 7, fill: true, height: ageH - 4 });
+}
+// revenue (before tax) by invoice month, collected and still open stacked
+function drawRobotMonths(live, now, H = 300) {
+  const t = T(), id = 'c-rob-month', M = { t: 24, r: 8, b: 28, l: 52 };
+  if (!live.length) return emptyChart(id, t.reimbNone);
+  const y0 = +state.robotYear, first = d3.min(live, (r) => r.date.getMonth());
+  const lastM = y0 === now.getFullYear() ? now.getMonth() : Math.max(11, d3.max(live, (r) => r.date.getMonth()));
+  const rows = d3.range(first, lastM + 1).map((mi) => {
+    const rs = live.filter((r) => r.date.getMonth() === mi);
+    const paid = d3.sum(rs.filter((r) => r.status === 'paid'), (r) => r.sub), open = d3.sum(rs.filter((r) => r.status !== 'paid'), (r) => r.sub);
+    return { m: `${y0}-${String(mi + 1).padStart(2, '0')}`, paid, open, v: paid + open, n: rs.length };
+  });
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', t.robMonthTitle);
+  const x = band(rows, M, w, 0.3);
+  const y = d3.scaleLinear().domain([0, (d3.max(rows, (r) => r.v) || 1) * 1.15]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, axisMoney);
+  xAxis(svg, x, H - M.b, t.mShort, every(w, rows.length));
+  rows.forEach((r) => {
+    if (r.paid) svg.append('rect').attr('x', x(r.m)).attr('y', y(r.paid)).attr('width', x.bandwidth()).attr('height', y(0) - y(r.paid)).style('fill', 'var(--s1)');
+    if (r.open) svg.append('path').attr('d', barPath(x(r.m), y(r.v), x.bandwidth(), y(r.paid))).style('fill', 'var(--s3)');
+    else if (r.paid) svg.append('path').attr('d', barPath(x(r.m), y(r.paid), x.bandwidth(), y(0))).style('fill', 'var(--s1)');
+    if (r.v) label(svg, x(r.m) + x.bandwidth() / 2, y(r.v) - 6, x.bandwidth() < 40 ? kShort(r.v) : moneyK(r.v), null, { anchor: 'middle' });
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  trendLine(svg, x, y, rows, (r) => r.v);
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [['var(--s1)', t.robPaidWord, money(r.paid)], ['var(--s3)', t.robOpenWord, money(r.open)], [null, t.total, money(r.v)], [null, t.robInvWord, String(r.n)]]), hide);
+}
+// how much has been collected: a ring, and the unpaid invoices oldest first
+function drawRobotCollect(live, open, paid, now) {
+  const t = T(), el = document.getElementById('c-rob-collect'), all = sumAmt(live), got = sumAmt(paid);
+  const share = all ? got / all * 100 : 100;
+  const size = 150, r = size / 2;
+  const top = elx('div', 'rc-top'), ring = elx('div', 'rc-ring');
+  const svg = d3.select(ring).append('svg').attr('viewBox', `0 0 ${size} ${size}`).attr('width', size).attr('height', size).attr('role', 'img').attr('aria-label', t.robCollectTitle);
+  const g = svg.append('g').attr('transform', `translate(${r},${r})`), arc = d3.arc().innerRadius(r * 0.76).outerRadius(r).cornerRadius(4);
+  g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 })).style('fill', 'var(--line)');
+  g.append('path').attr('d', arc({ startAngle: 0, endAngle: Math.PI * 2 * share / 100 })).style('fill', 'var(--s1)');
+  g.append('text').attr('class', 'ring-val').attr('text-anchor', 'middle').attr('y', 4).style('font-size', '24px').style('fill', open.length ? 'var(--bad)' : 'var(--good)').text(d3.format('.0f')(Math.floor(share)) + '%');
+  g.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('y', 24).text(t.robCollectedWord);
+  const dl = elx('dl', 'rc-sum');
+  [[t.robBilled, money(all), ''], [t.robPaidWord, money(got), 'txt-good'], [t.robOpenWord, money(all - got), open.length ? 'txt-bad' : 'txt-good']].forEach(([a, b, c]) => { dl.append(elx('dt', '', a), elx('dd', c, b)); });
+  top.append(ring, dl);
+  const list = elx('ul', 'rc-list');
+  if (!open.length) list.appendChild(elx('li', 'rc-none txt-good', '✓ ' + t.robAllPaid));
+  open.slice().sort((a, b) => a.date - b.date).slice(0, 6).forEach((r) => {
+    const li = elx('li'), d = daysFrom(r.date, now);
+    const left = elx('div', 'rc-l'); left.append(elx('span', 'rc-cust', r.cust), elx('span', 'rc-meta', `${r.no} · ${fmtDate(r.date)}`));
+    const right = elx('div', 'rc-r'); right.append(elx('span', 'rc-amt txt-bad', money(r.amt)), elx('span', 'rc-meta', t.robDays(d)));
+    li.append(left, right); list.appendChild(li);
+  });
+  if (open.length > 6) list.appendChild(elx('li', 'rc-more', t.robMore(open.length - 6)));
+  el.replaceChildren(top, elx('p', 'rc-head', t.robWaiting), list);
+}
+// unpaid invoices grouped by how long ago they were issued
+function drawRobotAge(open, now) {
+  const t = T(), id = 'c-rob-age', H = 300, M = { t: 26, r: 8, b: 44, l: 52 };
+  const bins = [[0, 30], [31, 60], [61, 90], [91, Infinity]].map(([a, z], i) => {
+    const rs = open.filter((r) => { const d = daysFrom(r.date, now); return d >= a && d <= z; });
+    return { m: t.robAgeBins[i], v: sumAmt(rs), rows: rs, late: i > 0 };
+  });
+  if (!open.length) return emptyChart(id, '✓ ' + t.robAllPaid);
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', t.robAgeTitle);
+  const x = d3.scaleBand().domain(bins.map((b) => b.m)).range([M.l, w - M.r]).padding(0.34);
+  const y = d3.scaleLinear().domain([0, (d3.max(bins, (b) => b.v) || 1) * 1.15]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, axisMoney);
+  bins.forEach((b, i) => {
+    if (b.v) svg.append('path').attr('d', barPath(x(b.m), y(b.v), x.bandwidth(), y(0))).style('fill', ['var(--s3)', 'var(--s2)', 'var(--s1)', 'var(--s1)'][i]);
+    label(svg, x(b.m) + x.bandwidth() / 2, y(b.v) - 6, money(b.v), b.v ? (b.late ? 'bad' : null) : null, { anchor: 'middle' });
+    svg.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('x', x(b.m) + x.bandwidth() / 2).attr('y', H - M.b + 16).style('fill', 'var(--ink)').text(b.m);
+    svg.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('x', x(b.m) + x.bandwidth() / 2).attr('y', H - M.b + 31).text(t.robInvN(b.rows.length));
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  hitBand(svg, x, bins, M.t, H - M.t - M.b, (ev, b) => show(ev, b.m, [[null, t.total, money(b.v)], ...b.rows.slice().sort((a, c) => c.amt - a.amt).slice(0, 5).map((r) => [null, '· ' + r.cust, money(r.amt)])]), hide);
+}
+
 /* ---------- pages ---------- */
 const DRAW = {
   overview: [drawHeader, drawRevenue, drawYoY, fillMonths, drawWaterfall, drawStructure, drawProfit, drawPrime, drawOpex, drawHeat, equalizeOverview],
@@ -1518,17 +1661,23 @@ const DRAW = {
   labour: [drawLabourKpis, drawLabourPct, drawPerLabour, drawLabourMix, drawLabourSplit],
   dish: [drawDish],
   reimburse: [drawReimb],
-  payments: [drawPayments]
+  payments: [drawPayments],
+  robot: [drawRobot]
 };
 function showPage() {
   const t = T(), pg = state.page;
-  const names = { overview: t.navOverview, budget: t.navBudget, labour: t.navLabour, dish: t.navDish, reimburse: t.navReimb, payments: t.navPay };
+  const names = { overview: t.navOverview, budget: t.navBudget, labour: t.navLabour, dish: t.navDish, reimburse: t.navReimb, payments: t.navPay, robot: t.navRobotRev };
   PAGES.forEach((p) => { document.getElementById(p).hidden = p !== pg; });
   document.querySelectorAll('#nav a').forEach((a) => (a.dataset.page === pg ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.getElementById('page-title').textContent = names[pg];
   document.getElementById('page-sub').textContent = t.pageSub[pg];
-  document.querySelector('.head .controls').hidden = pg === 'budget' || pg === 'dish' || pg === 'payments' || pg === 'reimburse';
-  document.title = `${names[pg]} · Rens Cafe & Bistro`;
+  document.querySelector('.head .controls').hidden = pg === 'budget' || pg === 'dish' || pg === 'payments' || pg === 'reimburse' || pg === 'robot';
+  // on a phone the nav is one scrolling row: bring the current page into view
+  const nav = document.getElementById('nav'), curA = nav.querySelector('a[aria-current]');
+  if (curA && getComputedStyle(nav).flexDirection === 'row') nav.scrollLeft = curA.offsetLeft - nav.offsetLeft - 16;
+  const biz = ROBOT_PAGES.has(pg) ? t.secRobot : t.secCafe;
+  document.getElementById('eyebrow').textContent = biz;
+  document.title = `${names[pg]} · ${biz}`;
 }
 function render() {
   applyStatic();

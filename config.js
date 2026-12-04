@@ -9,6 +9,9 @@ window.CONFIG = {
   // Optional tabs for the Staff Reimbursement and Payment Tracking pages (matched by tab name).
   reimbursementsTab: 'Reimbursement',
   paymentsTab: 'Payment Tracking',
+  // Ren Robot invoices (dates are day/month/year); robotGid is used if the name is not found
+  robotTab: 'Robot Rev.',
+  robotGid: '18210549',
   // Recipe costing tab for the Cost per Dish page: one block per dish (title, No./Ingredients table, Dine-in and Delivery summary).
   // Found by name; dishGid is used if the name is not found. dishCostTarget is the food cost % a dish should stay at or under.
   dishTab: 'Cost',

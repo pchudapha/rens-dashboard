@@ -20,19 +20,22 @@
       <div class="brand-rule" aria-hidden="true"></div>
     </div>
     <nav class="nav" aria-label="Pages" id="nav">
+      <p class="nav-sec" data-i18n="secCafe">Rens Cafe &amp; Bistro</p>
       <a href="#overview" data-page="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span data-i18n="navOverview">Overview</span></a>
       <a href="#budget" data-page="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span data-i18n="navBudget">Weekly Budget</span></a>
       <a href="#labour" data-page="labour"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/></svg><span data-i18n="navLabour">Labour &amp; Payroll</span></a>
       <a href="#dish" data-page="dish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14h18M5 14a7 7 0 0 1 14 0M12 5v2M2 18h20"/></svg><span data-i18n="navDish">Cost per Dish</span></a>
       <a href="#reimburse" data-page="reimburse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span data-i18n="navReimb">Staff Reimbursement</span></a>
       <a href="#payments" data-page="payments"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/></svg><span data-i18n="navPay">Payment Tracking</span></a>
+      <p class="nav-sec" data-i18n="secRobot">Ren Robot</p>
+      <a href="#robot" data-page="robot" class="nav-first"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9.5 16h5M2 12v3M22 12v3"/></svg><span data-i18n="navRobotRev">Revenue Tracking</span></a>
     </nav>
     <div class="side-foot"><span class="status-dot off" id="status-dot"></span><span id="status-text">Loading…</span></div>
   </aside>
 
   <main class="main">
     <div class="topbar">
-      <p class="eyebrow">Rens Cafe &amp; Bistro</p>
+      <p class="eyebrow" id="eyebrow">Rens Cafe &amp; Bistro</p>
       <div class="lang" role="group" aria-label="Language" id="lang-switch">
         <button type="button" data-lang="en" aria-pressed="true">EN</button>
         <button type="button" data-lang="zh" aria-pressed="false">中文</button>
@@ -283,6 +286,39 @@
           <article class="card span-4">
             <div class="card-head"><div><h2 data-i18n="paperTitle"></h2><p class="sub" data-i18n="paperSub"></p></div></div>
             <div class="chart" id="c-pay-paper"></div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <!-- REN ROBOT: REVENUE TRACKING -->
+    <section class="page" id="robot" hidden>
+      <div class="card empty-state" id="robot-setup" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9.5 16h5"/></svg>
+        <h2 data-i18n="robotSetupTitle"></h2>
+        <p data-i18n="robotSetupBody"></p>
+        <div class="tablewrap"><table class="spec"><thead><tr><th data-i18n="budgetColHead"></th><th data-i18n="budgetExHead"></th></tr></thead><tbody id="robot-cols"></tbody></table></div>
+        <p class="sub" data-i18n="tabSetupNext"></p>
+      </div>
+      <div class="page-body" id="robot-body" hidden>
+        <div class="seg period-seg" role="group" id="robot-years"></div>
+        <div class="kpis" id="kpis-robot"></div>
+        <div class="grid">
+          <article class="card span-7">
+            <div class="card-head"><div><h2 data-i18n="robMonthTitle"></h2><p class="sub" data-i18n="robMonthSub"></p></div>
+              <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span><span data-i18n="robPaidWord"></span></li><li><span class="sw" style="background:var(--s3)"></span><span data-i18n="robOpenWord"></span></li><li><span class="sw sw-trend"></span><span data-i18n="trendLegend"></span></li></ul></div>
+            <div class="chart" id="c-rob-month"></div>
+          </article>
+          <article class="card span-5">
+            <div class="card-head"><div><h2 data-i18n="robCollectTitle"></h2><p class="sub" data-i18n="robCollectSub"></p></div></div>
+            <div class="rob-collect" id="c-rob-collect"></div>
+          </article>
+          <article class="card span-6">
+            <div class="card-head"><div><h2 data-i18n="robCustTitle"></h2><p class="sub" data-i18n="robCustSub"></p></div></div>
+            <div class="chart" id="c-rob-cust"></div>
+          </article>
+          <article class="card span-6">
+            <div class="card-head"><div><h2 data-i18n="robAgeTitle"></h2><p class="sub" data-i18n="robAgeSub"></p></div></div>
+            <div class="chart" id="c-rob-age"></div>
           </article>
         </div>
       </div>
