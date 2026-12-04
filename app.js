@@ -152,26 +152,83 @@ const payStatus = (v) => { const s = norm(v); return s === 'true' || s === 'yes'
 const hasMark = (v) => { const s = norm(v); return !!s && !/^(false|no|n|没有|無|无|missing|-)$/.test(s); };
 // Confirmation Sent: TRUE = sent, FALSE = not yet; blank or X = not needed for that payee
 const confState = (v) => { const s = norm(v); return s === 'true' || s === 'yes' || s === '✓' ? 'sent' : s === 'false' || s === 'no' ? 'notSent' : 'na'; };
-// one row per ingredient: cost = quantity x cost per unit; selling price and category can sit on any row of the dish
-function shapeDishes(rows) {
-  const out = [];
-  d3.group(rows.filter((o) => o['dish']), (o) => o['dish']).forEach((rs, n) => {
-    const items = rs.filter((o) => o['ingredient']).map((o) => ({ n: o['ingredient'], c: toNum(o['quantity']) * toNum(o['cost per unit']) }));
-    const cost = d3.sum(items, (it) => it.c);
-    const price = toNum(pickCol(rs.find((o) => toNum(pickCol(o, ['selling price', 'price']))) || {}, ['selling price', 'price']));
-    const cat = (rs.find((o) => o['category']) || {})['category'] || '—';
-    if (cost > 0) out.push({ n, cat, items, cost, price, costP: price ? cost / price * 100 : null });
+/* Recipe costing tab. gviz drops the dish names (they sit in a number column), so the tab is read from its
+   HTML view instead, which keeps every cell as shown. Each dish is a block: title, then a "No. | Ingredients | …" table,
+   then two summaries side by side: Dine-in (labels in the 8th column, values in the 9th) and Delivery (11th and 12th). */
+const sheetHtml = (path) => `https://docs.google.com/spreadsheets/d/${C.sheetId}/${path}${path.includes('?') ? '&' : '?'}_=${Date.now()}`;
+async function fetchHtml(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return new DOMParser().parseFromString(await res.text(), 'text/html');
+}
+// cell text in a grid, with merged cells filled into their first slot only
+function htmlGrid(doc) {
+  const grid = [], below = [];
+  doc.querySelectorAll('table tr').forEach((tr, r) => {
+    const line = grid[r] = grid[r] || [];
+    let c = 0;
+    tr.querySelectorAll('td').forEach((td) => {
+      while (line[c] !== undefined) c++;
+      const cs = +td.getAttribute('colspan') || 1, rs = +td.getAttribute('rowspan') || 1;
+      td.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+      for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) {
+        const row = grid[r + i] = grid[r + i] || [];
+        row[c + j] = i === 0 && j === 0 ? td.textContent.trim() : '';
+      }
+      c += cs;
+    });
   });
+  return grid;
+}
+function shapeCostBlocks(grid) {
+  const g = (r, c) => (grid[r] && grid[r][c]) || '';
+  const key = (s) => norm(s).replace(/[^a-z ]/g, '').trim();
+  const share = (s) => { const m = String(s).match(/(\d+(?:\.\d+)?)\s*%/); return m ? +m[1] : null; };
+  const out = [];
+  grid.forEach((line, r) => line.forEach((v, c) => {
+    if (norm(v) !== 'no.' || norm(g(r, c + 1)) !== 'ingredients') return;
+    let n = ''; for (let k = 1; k <= 3 && !n; k++) n = g(r - k, c);
+    const items = []; let rr = r + 1;
+    while (/^\d+$/.test(g(rr, c))) {
+      if (g(rr, c + 1)) items.push({ n: g(rr, c + 1), c: toNum(g(rr, c + 11)), sup: g(rr, c + 12) });
+      rr++;
+    }
+    const din = {}, del = {}; let dinLbl = '', delLbl = '';
+    for (let q = rr; q < rr + 10 && norm(g(q, c)) !== 'no.'; q++) {
+      if (g(q, c + 7)) din[key(g(q, c + 7))] = g(q, c + 8);
+      if (g(q, c + 10)) del[key(g(q, c + 10))] = g(q, c + 11);
+      dinLbl = dinLbl || g(q, c + 6); delLbl = delLbl || g(q, c + 9);
+    }
+    const cost = toNum(din['total cost']) || d3.sum(items, (it) => it.c);
+    const price = toNum(din['selling price']) || toNum(del['selling price']);
+    const costD = toNum(din['final total cost']) || cost, costO = toNum(del['final total cost']) || costD;
+    if (!n || !items.length) return;
+    out.push({ n, items, cost, price, costD, costO, indD: share(dinLbl), indO: share(delLbl),
+      costP: price ? costD / price * 100 : null, costPO: price ? costO / price * 100 : null });
+  }));
   return out.length ? out : null;
+}
+async function loadCostTab() {
+  try {
+    let gid = C.dishGid;
+    try {
+      const page = await (await fetch(sheetHtml('htmlview'), { cache: 'no-store' })).text();
+      const m = [...page.matchAll(/name:\s*"((?:[^"\\]|\\.)*)"[^}]*?gid:\s*"(\d+)"/g)]
+        .find((x) => norm(x[1].replace(/\\x26/g, '&')) === norm(C.dishTab));
+      if (m) gid = m[2];
+    } catch (e) { /* fall back to dishGid */ }
+    if (!gid) return null;
+    return shapeCostBlocks(htmlGrid(await fetchHtml(sheetHtml(`htmlview/sheet?headers=false&gid=${gid}`))));
+  } catch (e) { return null; }
 }
 async function loadTabs() {
   const [r, p, d] = await Promise.all([
     loadTab(C.reimbursementsTab, ['date', 'staff', 'amount', 'status']),
     loadTab(C.paymentsTab, [['payee', '收款人'], 'amount', ['paid?', 'paid', 'status']]),
-    loadTab(C.dishTab, ['dish', 'ingredient', 'quantity', 'cost per unit'])
+    loadCostTab()
   ]);
   return {
-    dish: d && shapeDishes(d),
+    dish: d,
     reimb: r && r.map((o) => ({ date: parseDate(o['date']), staff: o['staff'] || '—', cat: o['category'] || '—', desc: o['description'] || '',
       amt: toNum(o['amount']), status: reimbStatus(o['status']), paid: parseDate(pickCol(o, ['paid date', 'date paid'])) })).filter((x) => x.amt && x.date),
     pay: p && p.map((o) => ({ due: parseDate(pickCol(o, ['deadline', 'due date', 'due'])), payee: pickCol(o, ['payee', '收款人']) || '—',
@@ -749,50 +806,70 @@ function drawLabourMix() {
     ['var(--s3)', t.incentiveWord, money(r.incent)], [null, t.total, money(r.all)], mom(r, (s) => s.payroll, 'rel')].filter(Boolean)), hide);
 }
 
-/* ---------- cost per dish (from an optional recipe tab) ---------- */
+/* ---------- cost per dish (from the recipe costing tab) ---------- */
+const money2 = (v) => (v < 0 ? '−$' : '$') + d3.format(',.2f')(Math.abs(v));
 function drawDish() {
   const t = T(), k = t.dishKpi, goal = C.dishCostTarget;
   const data = tabOrSetup('dish', state.tabs.dish, t.dishCols);
   document.getElementById('dish-setup-rule').textContent = t.dishSetupRule(goal);
   if (!data) return;
-  const dishes = data;
-  const priced = dishes.filter((d) => d.price > 0);
+  const priced = data.filter((d) => d.price > 0);
   const over = priced.filter((d) => d.costP > goal);
-  const top = dishes.reduce((a, b) => (b.cost > a.cost ? b : a));
+  const avg = priced.length ? d3.mean(priced, (d) => d.costP) : null, avgO = priced.length ? d3.mean(priced, (d) => d.costPO) : null;
+  const top = priced.length ? priced.reduce((a, b) => (b.costP > a.costP ? b : a)) : null;
   kpiCards('kpis-dish', [
-    { label: k.count, value: String(dishes.length), note: k.priced(priced.length) },
-    { label: k.avg, value: priced.length ? pct(d3.sum(priced, (d) => d.cost) / d3.sum(priced, (d) => d.price) * 100) : '—',
-      tone: priced.length ? toneOf(d3.sum(priced, (d) => d.cost) / d3.sum(priced, (d) => d.price) * 100 <= goal) : null, note: k.target(goal) },
-    { label: k.over(goal), value: String(over.length), tone: toneOf(!over.length), note: over.length ? over.slice().sort((a, b) => b.costP - a.costP).slice(0, 2).map((d) => d.n).join(', ') : k.allGood },
-    { label: k.top, value: '$' + d3.format(',.2f')(top.cost), note: top.n }
+    { label: k.count, value: String(data.length), note: k.priced(priced.length) },
+    { label: k.avg, value: avg == null ? '—' : pct(avg), tone: avg == null ? null : toneOf(avg <= goal), note: k.target(goal) },
+    { label: k.avgDel, value: avgO == null ? '—' : pct(avgO), tone: avgO == null ? null : toneOf(avgO <= goal), note: k.delNote },
+    { label: k.over(goal), value: String(over.length), tone: toneOf(!over.length), note: over.length ? k.ofPriced(priced.length) : k.allGood },
+    { label: k.top, value: top ? pct(top.costP) : '—', tone: top ? toneOf(top.costP <= goal) : null, note: top ? top.n : '' }
   ], '');
-  document.getElementById('dish-chart-sub').textContent = t.dishChartSub(goal);
+  const ind = priced.find((d) => d.indD != null) || {};
+  document.getElementById('dish-chart-sub').textContent = t.dishChartSub(goal, ind.indD, ind.indO);
   drawDishBars(priced, goal);
+  hbars('c-dish-profit', priced.map((d) => ({ n: d.n, v: d.price - d.costD, rows: [d] })), 'var(--s1)', t.dishProfitTitle,
+    (o) => [[null, t.dishHeads[1], money2(o.rows[0].price)], [null, t.dishHeads[2], money2(o.rows[0].costD)], [null, t.dishHeads[5], money2(o.v)]], { money: money2, noShare: true, limit: 10, noOthers: true });
+  // ingredient spend summed over one portion of every dish on the menu
+  const ing = d3.rollups(data.flatMap((d) => d.items.map((it) => ({ ...it, dish: d.n }))), (rs) => ({ v: d3.sum(rs, (r) => r.c), rows: rs }), (r) => r.n.replace(/\s+/g, ' ').trim())
+    .map(([n, o]) => ({ n, v: o.v, rows: o.rows }));
+  hbars('c-dish-ing', ing, 'var(--s1)', t.dishIngTitle, (o) => [[null, t.dishIngCost, money2(o.v)], [null, t.dishIngUsed, t.dishCount(o.rows.length)]], { money: money2, limit: 10, noOthers: true });
   const h = t.dishHeads;
-  const list = dishes.slice().sort((a, b) => (b.costP || 0) - (a.costP || 0));
-  listTable('t-dish', [[h[0], true], [h[1], true], [h[2]], [h[3]], [h[4]], [h[5]], [h[6], true]], list.map((d) => [
-    d.n, d.cat, d.price ? '$' + d3.format(',.2f')(d.price) : '—', '$' + d3.format(',.2f')(d.cost),
-    d.price ? [pct(d.costP), d.costP > goal ? 'neg strong' : 'pos strong'] : '—', d.price ? '$' + d3.format(',.2f')(d.price - d.cost) : '—',
-    d.price ? chip(d.costP > goal ? t.dishHigh : t.dishOk, d.costP > goal ? 'bad' : 'good') : chip(t.dishNoPrice, 'muted')
-  ]), '');
+  const list = data.slice().sort((a, b) => (b.costP ?? -1) - (a.costP ?? -1));
+  listTable('t-dish', [[h[0], true], [h[1]], [h[2]], [h[3]], [h[4]], [h[5]], [h[6], true], [h[7], true]], list.map((d) => {
+    const main = d.items.reduce((a, b) => (b.c > a.c ? b : a));
+    const tone = (v) => [pct(v), v > goal ? 'neg strong' : 'pos strong'];
+    return [
+      d.n, d.price ? money2(d.price) : '—', d.costD ? money2(d.costD) : '—',
+      d.price ? tone(d.costP) : '—', d.price ? tone(d.costPO) : '—', d.price ? money2(d.price - d.costD) : '—',
+      main.c ? `${main.n} (${money2(main.c)})` : '—',
+      d.price ? chip(d.costP > goal ? t.dishHigh : t.dishOk, d.costP > goal ? 'bad' : 'good') : chip(t.dishNoPrice, 'muted')
+    ];
+  }), '');
 }
+// food cost % per dish: dine-in as the bar, delivery as a tick on top of it
 function drawDishBars(rows, goal) {
   const t = T();
   if (!rows.length) return emptyChart('c-dish', t.dishNoPrices);
   rows = rows.slice().sort((a, b) => b.costP - a.costP);
-  const rowH = 30, labelW = Math.min(180, document.getElementById('c-dish').clientWidth * 0.36), H = rows.length * rowH + 30;
+  const el = document.getElementById('c-dish');
+  const rowH = 26, labelW = Math.min(230, el.clientWidth * 0.42), H = rows.length * rowH + 30;
   const { svg, w, show, hide } = frame('c-dish', H);
   svg.attr('aria-label', t.dishChartTitle);
-  const x = d3.scaleLinear().domain([0, Math.max(goal * 1.5, d3.max(rows, (d) => d.costP) * 1.12)]).range([labelW, w - 56]);
+  const x = d3.scaleLinear().domain([0, Math.max(goal * 1.4, d3.max(rows, (d) => d.costPO) * 1.08)]).range([labelW, w - 58]);
+  x.ticks(6).forEach((v) => {
+    svg.append('line').attr('class', 'grid').attr('x1', x(v)).attr('x2', x(v)).attr('y1', 18).attr('y2', H);
+  });
   rows.forEach((d, i) => {
     const yy = 22 + i * rowH, good = d.costP <= goal;
     svg.append('text').attr('class', 'lbl').attr('x', labelW - 10).attr('y', yy + 13).attr('text-anchor', 'end').style('fill', 'var(--ink)').text(d.n);
-    svg.append('rect').attr('x', labelW).attr('y', yy + 3).attr('height', 14).attr('rx', 3).attr('width', Math.max(2, x(d.costP) - labelW))
-      .style('fill', 'var(--s1)')
-      .on('pointerenter pointermove', (ev) => show(ev, d.n, [[null, t.dishHeads[2], '$' + d3.format(',.2f')(d.price)], [null, t.dishHeads[3], '$' + d3.format(',.2f')(d.cost)],
-        [null, t.dishHeads[4], pct(d.costP)], ...d.items.slice().sort((a, b) => b.c - a.c).slice(0, 4).map((it) => [null, '· ' + it.n, '$' + d3.format(',.2f')(it.c)])]))
+    svg.append('rect').attr('x', labelW).attr('y', yy + 4).attr('height', 13).attr('rx', 3).attr('width', Math.max(2, x(d.costP) - labelW)).style('fill', 'var(--s1)');
+    svg.append('line').attr('x1', x(d.costPO)).attr('x2', x(d.costPO)).attr('y1', yy + 1).attr('y2', yy + 20).style('stroke', 'var(--s2)').style('stroke-width', 3);
+    label(svg, Math.max(x(d.costP), x(d.costPO)) + 8, yy + 14, pct(d.costP), toneOf(good), { anchor: 'start' });
+    svg.append('rect').attr('x', 0).attr('y', yy).attr('width', w).attr('height', rowH).style('fill', 'transparent')
+      .on('pointerenter pointermove', (ev) => show(ev, d.n, [[null, t.dishHeads[1], money2(d.price)], [null, t.dishIngCost, money2(d.cost)],
+        ['var(--s1)', t.dishHeads[3], `${pct(d.costP)} (${money2(d.costD)})`], ['var(--s2)', t.dishHeads[4], `${pct(d.costPO)} (${money2(d.costO)})`],
+        ...d.items.slice().sort((a, b) => b.c - a.c).slice(0, 3).map((it) => [null, '· ' + it.n, money2(it.c)])]))
       .on('pointerleave', hide);
-    label(svg, x(d.costP) + 8, yy + 14, pct(d.costP), toneOf(good), { anchor: 'start' });
   });
   svg.append('line').attr('x1', x(goal)).attr('x2', x(goal)).attr('y1', 14).attr('y2', H).style('stroke', 'var(--ink)').attr('stroke-dasharray', '4 3');
   svg.append('text').attr('class', 'lbl').attr('x', x(goal)).attr('y', 10).attr('text-anchor', 'middle').style('fill', 'var(--ink)').text(t.dishTargetLbl(goal));
@@ -826,8 +903,8 @@ function hbars(id, items, color, label, tip, opt = {}) {
   const t = T();
   items = items.filter((o) => o.v > 0).sort((a, b) => b.v - a.v);
   if (!items.length) return emptyChart(id, t.noneThisYear(state.year));
-  const top = items.slice(0, 8), rest = items.slice(8);
-  if (rest.length) top.push({ n: t.others(rest.length), v: d3.sum(rest, (o) => o.v), rows: rest.flatMap((o) => o.rows), other: true });
+  const lim = opt.limit || 8, top = items.slice(0, lim), rest = items.slice(lim);
+  if (rest.length && !opt.noOthers) top.push({ n: t.others(rest.length), v: d3.sum(rest, (o) => o.v), rows: rest.flatMap((o) => o.rows), other: true });
   const rowH = opt.fill ? Math.max(32, Math.min(64, (opt.height || 0) / top.length)) : 32;
   const barH = opt.fill ? Math.max(10, Math.min(18, rowH - 26)) : 10;
   const H = top.length * rowH + 4, all = d3.sum(top, (o) => o.v);
@@ -839,7 +916,8 @@ function hbars(id, items, color, label, tip, opt = {}) {
     g.append('text').attr('class', 'lbl').attr('y', 11).style('fill', 'var(--ink)').text(o.n);
     g.append('rect').attr('y', 16).attr('height', barH).attr('rx', 3).attr('width', Math.max(3, x(o.v))).style('fill', o.other ? 'var(--prev)' : color)
       .on('pointerenter pointermove', (ev) => show(ev, o.n, tip(o))).on('pointerleave', hide);
-    g.append('text').attr('class', 'val').attr('x', Math.max(3, x(o.v)) + 8).attr('y', 16 + barH / 2 + 4).text(`${money(o.v)} · ${pct(o.v / all * 100)}`);
+    const fmt = opt.money || money;
+    g.append('text').attr('class', 'val').attr('x', Math.max(3, x(o.v)) + 8).attr('y', 16 + barH / 2 + 4).text(opt.noShare ? fmt(o.v) : `${fmt(o.v)} · ${pct(o.v / all * 100)}`);
   });
 }
 const groupBy = (rows, key) => [...d3.group(rows, (r) => r[key])].map(([n, rs]) => ({ n, v: sumAmt(rs), rows: rs }));

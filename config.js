@@ -9,8 +9,10 @@ window.CONFIG = {
   // Optional tabs for the Staff Reimbursement and Payment Tracking pages (matched by tab name).
   reimbursementsTab: 'Reimbursements',
   paymentsTab: 'Payment Tracking',
-  // Optional recipe tab for the Cost per Dish page, and the food cost % a dish should stay at or under.
-  dishTab: 'Cost per Dish',
+  // Recipe costing tab for the Cost per Dish page: one block per dish (title, No./Ingredients table, Dine-in and Delivery summary).
+  // Found by name; dishGid is used if the name is not found. dishCostTarget is the food cost % a dish should stay at or under.
+  dishTab: 'Cost',
+  dishGid: '1689992807',
   dishCostTarget: 30,
   // Prime cost reference band (% of income) used across the dashboard.
   primeTarget: [60, 65],
