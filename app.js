@@ -1547,7 +1547,7 @@ function drawChecklist(items) {
   el.replaceChildren(ul);
 }
 
-// Ren Robot revenue: invoices by month, what has been collected, top customers, unpaid invoices by age
+// Ren Robot revenue: invoices by month and what has been collected
 function drawRobot() {
   const t = T(), k = t.robKpi;
   const all = tabOrSetup('robot', state.tabs.robot, t.robotCols);
@@ -1573,10 +1573,6 @@ function drawRobot() {
   ], '');
   drawRobotCollect(live, open, paid, now);
   drawRobotMonths(live, now, fillTo('c-rob-month', 'c-rob-collect', 300));
-  drawRobotAge(open, now);
-  const ageH = document.getElementById('c-rob-age').offsetHeight;
-  hbars('c-rob-cust', groupBy(live.map((r) => ({ ...r, amt: r.sub })), 'cust'), 'var(--s1)', t.robCustTitle,
-    (o) => [[null, t.robRevWord, money(o.v)], [null, t.robInvWord, String(o.rows.length)], [null, t.robOpenWord, money(d3.sum(o.rows.filter((r) => r.status !== 'paid'), (r) => r.amt))]], { limit: 7, fill: true, height: ageH - 4 });
 }
 // revenue (before tax) by invoice month, collected and still open stacked
 function drawRobotMonths(live, now, H = 300) {
@@ -1631,29 +1627,6 @@ function drawRobotCollect(live, open, paid, now) {
   if (open.length > 6) list.appendChild(elx('li', 'rc-more', t.robMore(open.length - 6)));
   el.replaceChildren(top, elx('p', 'rc-head', t.robWaiting), list);
 }
-// unpaid invoices grouped by how long ago they were issued
-function drawRobotAge(open, now) {
-  const t = T(), id = 'c-rob-age', H = 300, M = { t: 26, r: 8, b: 44, l: 52 };
-  const bins = [[0, 30], [31, 60], [61, 90], [91, Infinity]].map(([a, z], i) => {
-    const rs = open.filter((r) => { const d = daysFrom(r.date, now); return d >= a && d <= z; });
-    return { m: t.robAgeBins[i], v: sumAmt(rs), rows: rs, late: i > 0 };
-  });
-  if (!open.length) return emptyChart(id, '✓ ' + t.robAllPaid);
-  const { svg, w, show, hide } = frame(id, H);
-  svg.attr('aria-label', t.robAgeTitle);
-  const x = d3.scaleBand().domain(bins.map((b) => b.m)).range([M.l, w - M.r]).padding(0.34);
-  const y = d3.scaleLinear().domain([0, (d3.max(bins, (b) => b.v) || 1) * 1.15]).nice().range([H - M.b, M.t]);
-  yAxis(svg, y, M.l, w - M.r, axisMoney);
-  bins.forEach((b, i) => {
-    if (b.v) svg.append('path').attr('d', barPath(x(b.m), y(b.v), x.bandwidth(), y(0))).style('fill', ['var(--s3)', 'var(--s2)', 'var(--s1)', 'var(--s1)'][i]);
-    label(svg, x(b.m) + x.bandwidth() / 2, y(b.v) - 6, money(b.v), b.v ? (b.late ? 'bad' : null) : null, { anchor: 'middle' });
-    svg.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('x', x(b.m) + x.bandwidth() / 2).attr('y', H - M.b + 16).style('fill', 'var(--ink)').text(b.m);
-    svg.append('text').attr('class', 'lbl').attr('text-anchor', 'middle').attr('x', x(b.m) + x.bandwidth() / 2).attr('y', H - M.b + 31).text(t.robInvN(b.rows.length));
-  });
-  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
-  hitBand(svg, x, bins, M.t, H - M.t - M.b, (ev, b) => show(ev, b.m, [[null, t.total, money(b.v)], ...b.rows.slice().sort((a, c) => c.amt - a.amt).slice(0, 5).map((r) => [null, '· ' + r.cust, money(r.amt)])]), hide);
-}
-
 /* ---------- pages ---------- */
 const DRAW = {
   overview: [drawHeader, drawRevenue, drawYoY, fillMonths, drawWaterfall, drawStructure, drawProfit, drawPrime, drawOpex, drawHeat, equalizeOverview],
