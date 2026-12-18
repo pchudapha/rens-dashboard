@@ -1719,15 +1719,18 @@ function drawFoodCost() {
     const pl = S.find((r) => r.m === m);
     const actual = pl ? d3.sum(LINES.filter((l) => l.s === 'COGS' && !skip.has(norm(l.n))), (l) => l.v[pl.i]) : null;
     const plSales = pl ? pl.food : null;
-    return { m, L, M, sales, covered, coverage: sales ? covered / sales * 100 : 0, expected, rate, expAll: rate * sales,
+    const allCogs = pl ? pl.cogs : null;
+    // sales are the P&L's Food Sales when the month is there (the POS export can differ by a few dollars)
+    const base = pl ? pl.food : sales;
+    return { m, L, M, sales: base, posSales: sales, allCogs, covered, coverage: sales ? covered / sales * 100 : 0, expected, rate, expAll: rate * base,
       actual, plSales, expP: rate * 100, actP: actual != null && plSales ? actual / plSales * 100 : null };
   });
   const r = rows.find((x) => x.m === state.fcMonth);
   const gap = r.actual != null ? r.actual - r.expAll : null, gapP = r.actP != null ? r.actP - r.expP : null;
   kpiCards('kpis-foodcost', [
-    { label: k.sales, value: money(r.sales), note: k.salesNote },
+    { label: k.sales, value: money(r.sales), note: r.plSales != null ? k.salesNote : k.salesPos },
     { label: k.expected, value: money(r.expAll), note: k.pctOf(pct(r.expP)) },
-    { label: k.actual, value: r.actual == null ? '—' : money(r.actual), note: r.actP == null ? k.noPl : k.pctOf(pct(r.actP)) },
+    { label: k.actual, value: r.actual == null ? '—' : money(r.actual), note: r.actP == null ? k.noPl : k.actNote(pct(r.actP), money(r.allCogs), money(r.allCogs - r.actual)) },
     { label: k.gap, value: gap == null ? '—' : (gap > 0 ? '+' : gap < 0 ? '−' : '') + money(Math.abs(gap)).replace('−', ''), tone: gap == null ? null : toneOf(gapP <= C.foodCostGap),
       note: gapP == null ? '' : k.gapNote(signPts(gapP)) },
     { label: k.coverage, value: pct(r.coverage), note: k.coverageNote(new Set(r.M.map((x) => x.n)).size) }
