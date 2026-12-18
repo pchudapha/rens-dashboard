@@ -258,7 +258,7 @@ async function loadCostTab() {
 async function loadTabs() {
   const [r, p, d, rb] = await Promise.all([
     loadTab(C.reimbursementsTab, [['员工', 'staff'], ['总金额', '金额', 'amount', 'total']]),
-    loadTab(C.paymentsTab, [['payee', '收款人'], 'amount', ['paid?', 'paid', 'status']]),
+    loadTab(C.paymentsTab, [['payee', '收款人'], ['总金额', 'amount', 'total', '金额'], ['paid?', 'paid', 'status']]),
     loadCostTab(),
     loadRobotTab()
   ]);
@@ -275,7 +275,9 @@ async function loadTabs() {
         hasInv: hasMark(o['invoice']), conf: confState(pickCol(o, ['confirmation sent', 'confirmation'])) };
     }).filter((x) => x.amt && x.date),
     pay: p && p.map((o) => ({ due: parseDate(pickCol(o, ['deadline', 'due date', 'due'])), payee: pickCol(o, ['payee', '收款人']) || '—',
-      inv: pickCol(o, ['invoice #', 'invoice no', 'invoice no.', 'invoice number']), amt: toNum(o['amount']),
+      inv: pickCol(o, ['invoice #', 'invoice no', 'invoice no.', 'invoice number']),
+      // 总金额 is the total with tax; without it, 金额 + GST + PST + bottle deposit
+      amt: toNum(pickCol(o, ['总金额', 'amount', 'total'])) || toNum(o['金额']) + toNum(o['gst 5%']) + toNum(o['pst 7%']) + toNum(o['bottle deposit']),
       status: payStatus(pickCol(o, ['paid?', 'paid', 'status'])), paid: parseDate(pickCol(o, ['payment date', 'paid date', 'date paid'])),
       hasInv: hasMark(o['invoice']), conf: confState(pickCol(o, ['confirmation sent', 'confirmation'])) })).filter((x) => x.amt)
   };
@@ -1294,37 +1296,24 @@ function drawReimbPeople(staff, cats, color) {
   }));
 }
 // what was bought: a treemap, one block per category split into its items
-// the five biggest items of each category, the rest merged into one block so the map stays readable
-const topItems = (c) => {
-  const items = groupBy(c.rows, 'item').filter((o) => o.v > 0).sort((a, b) => b.v - a.v), top = items.slice(0, 5), rest = items.slice(5);
-  if (rest.length) top.push({ n: T().reimbMoreItems(rest.length), v: d3.sum(rest, (o) => o.v), rows: rest.flatMap((o) => o.rows), more: true });
-  return top.map((o) => ({ ...o, cat: c.n, catV: c.v }));
-};
 function drawReimbTree(cats, color, H = 320) {
   const t = T(), id = 'c-reimb-cat', all = d3.sum(cats, (c) => c.v);
   if (!all) return emptyChart(id, t.reimbNone);
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', t.reimbCatTitle);
-  const root = d3.hierarchy({ children: cats.map((c) => ({ n: c.n, children: topItems(c) })) })
-    .sum((d) => d.children ? 0 : d.v).sort((a, b) => (a.data.more ? 1 : 0) - (b.data.more ? 1 : 0) || b.value - a.value);
-  d3.treemap().size([w, H]).paddingInner(2).paddingOuter(0).paddingTop((d) => d.depth === 1 && (d.x1 - d.x0) > 70 && (d.y1 - d.y0) > 60 ? 22 : 0).round(true)(root);
-  const ink = (c) => d3.hsl(c).l > 0.6 ? '#0b2545' : '#ffffff';
-  root.children.forEach((cat) => {
-    const c = color.get(cat.data.n), fg = ink(c), cw = cat.x1 - cat.x0, ch = cat.y1 - cat.y0;
-    svg.append('rect').attr('x', cat.x0).attr('y', cat.y0).attr('width', cw).attr('height', ch).attr('rx', 6).style('fill', c);
-    cat.leaves().forEach((l) => {
-      const lw = l.x1 - l.x0, lh = l.y1 - l.y0;
-      svg.append('rect').attr('x', l.x0).attr('y', l.y0).attr('width', lw).attr('height', lh).attr('rx', 3).style('fill', c).style('stroke', 'var(--surface)').style('stroke-opacity', 0.55).style('stroke-width', 1)
-        .on('pointerenter pointermove', (ev) => show(ev, l.data.n || '—', [[c, t.total, money(l.data.v)], [null, cat.data.n, pct(l.data.v / l.data.catV * 100)], [null, t.reimbItemsWord, t.reimbKpi.count(l.data.rows.length)]]))
-        .on('pointerleave', hide);
-      if (lw > 74 && lh > 34) {
-        const tx = svg.append('text').attr('x', l.x0 + 7).attr('y', l.y0 + 16).style('fill', fg).style('font-size', '11px').style('pointer-events', 'none').style('opacity', 0.9);
-        tx.append('tspan').text(clip(l.data.n || '—', Math.floor((lw - 12) / 6)));
-        tx.append('tspan').attr('x', l.x0 + 7).attr('dy', 14).style('font-weight', 600).text(money(l.data.v));
-      }
-    });
-    if (cw > 70 && ch > 60) svg.append('text').attr('x', cat.x0 + 8).attr('y', cat.y0 + 15).style('fill', fg).style('font-size', '12px').style('font-weight', 700).style('pointer-events', 'none')
-      .text(clip(`${cat.data.n} · ${money(cat.value)} · ${pct(cat.value / all * 100)}`, Math.floor((cw - 14) / 6.6)));
+  // one block per category (费用类型), biggest first
+  const root = d3.hierarchy({ children: cats.map((c) => ({ n: c.n, v: c.v, rows: c.rows })) }).sum((d) => (d.children ? 0 : d.v)).sort((a, b) => b.value - a.value);
+  d3.treemap().size([w, H]).paddingInner(3).round(true)(root);
+  const ink = (c) => (d3.hsl(c).l > 0.6 ? '#0b2545' : '#ffffff');
+  root.leaves().forEach((l) => {
+    const c = color.get(l.data.n), fg = ink(c), lw = l.x1 - l.x0, lh = l.y1 - l.y0;
+    svg.append('rect').attr('x', l.x0).attr('y', l.y0).attr('width', lw).attr('height', lh).attr('rx', 6).style('fill', c)
+      .on('pointerenter pointermove', (ev) => show(ev, l.data.n, [[c, t.total, money(l.data.v)], [null, t.shareWord, pct(l.data.v / all * 100)], [null, t.reimbItemsWord, t.reimbKpi.count(l.data.rows.length)]]))
+      .on('pointerleave', hide);
+    if (lw < 60 || lh < 34) return;
+    const tx = svg.append('text').attr('x', l.x0 + 10).attr('y', l.y0 + 20).style('fill', fg).style('pointer-events', 'none');
+    tx.append('tspan').style('font-size', '13px').style('font-weight', 700).text(clip(l.data.n, Math.floor((lw - 16) / 7)));
+    tx.append('tspan').attr('x', l.x0 + 10).attr('dy', 18).style('font-size', '12px').text(lw >= 130 ? `${money(l.data.v)} · ${pct(l.data.v / all * 100)}` : money(l.data.v));
   });
 }
 const clip = (s, n) => s.length > n ? s.slice(0, Math.max(1, n - 1)) + '…' : s;
