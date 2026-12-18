@@ -270,6 +270,7 @@ details.more[open] > summary { margin-bottom: 12px; }
 /* weekly tracker mockup */
 .mock-card { border-style: dashed; }
 .mock-badge { display: inline-block; vertical-align: middle; margin-left: 6px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); }
+.mock-badge[hidden] { display: none; }
 .mk-grid { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 24px; }
 @media (max-width: 1000px) { .mk-grid { grid-template-columns: 1fr; } }
 .mk-col h3 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 0 0 10px; text-transform: uppercase; letter-spacing: .04em; }
