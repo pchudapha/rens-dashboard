@@ -232,8 +232,10 @@
     robWaiting: 'Waiting for payment',
     robDays: (d) => `${d} ${d === 1 ? 'day' : 'days'}`,
     robMore: (n) => `+${n} more`,
+    navPnl: 'P&L', pnlTitle: 'Profit & loss statement', pnlAmount: 'Amount', pnlShare: '% of income', pnlTotal: (y) => `Total ${y}`, pnlOffline: 'The P&L sheet could not be loaded right now.',
     navOverview: 'Overview', navBudget: 'Weekly Budget', navLabour: 'Labour & Payroll',
     pageSub: {
+      pnl: 'The P&L sheet as it is, one year at a time.',
       overview: 'Profit & loss at a glance: revenue, cost of goods, expenses and payroll.',
       budget: 'How much can be spent on purchases each week, from average sales.',
       labour: 'What labour costs, and how much revenue it supports.',
@@ -506,8 +508,10 @@
     robWaiting: '待收款',
     robDays: (d) => `${d} 天`,
     robMore: (n) => `另有 ${n} 张`,
+    navPnl: '损益表', pnlTitle: '损益表', pnlAmount: '金额', pnlShare: '占营收 %', pnlTotal: (y) => `${y}年合计`, pnlOffline: '暂时无法读取损益表。',
     navOverview: '概览', navBudget: '每周预算', navLabour: '人工与薪资',
     pageSub: {
+      pnl: '损益表原始数据，按年份查看。',
       overview: '损益概览：营收、销售成本、运营费用与人工费用。',
       budget: '根据平均销售额，每周可用于采购的金额。',
       labour: '人工成本及其带来的营收。',

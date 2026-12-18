@@ -8,13 +8,13 @@ const pct = (v) => d3.format('.1f')(v) + '%';
 const signPct = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + d3.format('.1f')(Math.abs(v)) + '%';
 const axisMoney = (v) => (v < 0 ? '−$' : '$') + d3.format('~s')(Math.abs(v));
 
-let MONTHS = [], LINES = [], S = [], YEARS = [];
-const PAGES = ['overview', 'budget', 'labour', 'dish', 'reimburse', 'payments', 'robot'];
+let MONTHS = [], LINES = [], S = [], YEARS = [], RAW = null;
+const PAGES = ['pnl', 'overview', 'budget', 'labour', 'dish', 'reimburse', 'payments', 'robot'];
 // which business each page belongs to (sidebar section and the line above the title)
 const ROBOT_PAGES = new Set(['robot']);
-const ALIAS = { pnl: 'overview', menu: 'dish' };
+const ALIAS = { menu: 'dish' };
 const pageFromHash = () => { const h = (location.hash || '').slice(1); return PAGES.includes(h) ? h : ALIAS[h] || 'overview'; };
-const state = { year: null, month: null, source: null, page: pageFromHash(), reimbMonth: null, robotYear: null, tabs: { reimb: null, pay: null, dish: null, robot: null } };
+const state = { pnlMode: 'v', year: null, month: null, source: null, page: pageFromHash(), reimbMonth: null, robotYear: null, tabs: { reimb: null, pay: null, dish: null, robot: null } };
 
 /* ---------- loading ---------- */
 const SECTIONS = { 'INCOME': 'Income', 'COST OF GOODS SOLD': 'COGS', 'Operating Expenses': 'Operating', 'Payroll Expenses': 'Payroll' };
@@ -91,8 +91,10 @@ async function fetchText(url) {
 async function load() {
   const tabs = loadTabs();
   try {
-    const p = parseSheet(await fetchText(gviz(`gid=${C.gid}&headers=2`)));
+    const text = await fetchText(gviz(`gid=${C.gid}&headers=2`));
+    const p = parseSheet(text);
     setData(p.lines, p.months);
+    RAW = d3.csvParseRows(text);
     state.source = { live: true, at: new Date() };
   } catch (e) {
     const snap = window.SNAPSHOT;
@@ -1612,8 +1614,73 @@ function drawRobotCollect(live, open, paid, now) {
   const right = elx('div', 'rc-right'); right.append(top, elx('p', 'rc-head', t.robWaiting), list);
   el.replaceChildren(ring, right);
 }
+/* ---------- P&L: the sheet itself, one year at a time ---------- */
+const PNL_KEY = new Set(['GROSS PROFIT', 'PROFIT']);
+function drawPnl() {
+  const t = T(), wrap = document.getElementById('pnl-table');
+  const seg = document.getElementById('pnl-mode');
+  seg.replaceChildren(...[['v', t.pnlAmount], ['p', t.pnlShare]].map(([k, txt]) => {
+    const b = elx('button', '', txt); b.type = 'button'; b.setAttribute('aria-pressed', String(state.pnlMode === k));
+    b.addEventListener('click', () => { state.pnlMode = k; drawPnl(); }); return b;
+  }));
+  if (!RAW) { wrap.replaceChildren(elx('p', 'pnl-none', t.pnlOffline)); return; }
+  // columns of the chosen year that have income: [month, amount column, % column]
+  const head = RAW[0], have = new Set(yearRows().map((r) => r.m)), cols = [];
+  head.forEach((c, i) => {
+    const m = monthFromLabel(c);
+    if (i && m && have.has(m) && !/%/.test(c)) cols.push({ m, v: i, p: head.findIndex((h, j) => j > i && monthFromLabel(h) === m && /%/.test(h)) });
+  });
+  const isNum = (s) => /\d/.test(s || '');
+  const amtCols = head.map((c, i) => i).filter((i) => i && !/%/.test(head[i]));
+  const rows = [], heads = new Map();
+  let depth = 0;
+  RAW.slice(1).forEach((r) => {
+    const name = (r[0] || '').trim();
+    if (!name) return;
+    const vals = cols.map((c) => (isNum(r[c.v]) ? toNum(r[c.v]) : null));
+    const prev = rows[rows.length - 1];
+    if (prev && prev.name === name && prev.vals.join() === vals.join()) return; // the sheet repeats a total line
+    // a heading has no amount in any month of any year (INCOME, Cost of Goods Sold, Operating Expenses ...)
+    const kind = PNL_KEY.has(name) ? 'key' : name.startsWith('Total') ? 'total' : amtCols.every((i) => !toNum(r[i])) ? 'sec' : 'item';
+    // indent from the layout: CAPITAL headings at the top, sub-headings one step in, lines under them one more
+    let level;
+    if (kind === 'key') level = depth = 0;
+    else if (kind === 'sec') { level = name === name.toUpperCase() ? 0 : 1; heads.set(name.toLowerCase(), level); depth = level + 1; }
+    else if (kind === 'total') { const h = heads.get(name.slice(6).toLowerCase()); level = h != null ? h : Math.max(0, depth - 1); depth = level; }
+    else level = depth;
+    rows.push({ name, level, kind, vals, pcts: cols.map((c) => (c.p > 0 ? r[c.p] : '')) });
+  });
+  const income = rows.find((x) => x.name === 'Total Income');
+  const incSum = income ? d3.sum(income.vals) : 0;
+  const fmtV = (v) => (v == null ? '' : (v < 0 ? '−' : '') + d3.format(',.2f')(Math.abs(v)));
+  const fmtP = (v) => (v == null ? '' : (v < 0 ? '−' : '') + d3.format('.2f')(Math.abs(v)) + '%');
+  const table = elx('table', 'pnl');
+  const thead = table.createTHead().insertRow();
+  thead.appendChild(elx('th', 'pnl-name', state.year));
+  cols.forEach((c) => thead.appendChild(elx('th', '', t.mShort(c.m))));
+  thead.appendChild(elx('th', 'pnl-tot', t.pnlTotal(state.year)));
+  const body = table.createTBody();
+  rows.forEach((x) => {
+    const tr = body.insertRow(); tr.className = 'pnl-' + x.kind + ' lv' + Math.min(x.level, 3);
+    tr.appendChild(elx('td', 'pnl-name', x.name));
+    if (x.kind === 'sec') { const td = elx('td'); td.colSpan = cols.length + 1; tr.appendChild(td); return; }
+    const sum = x.vals.some((v) => v != null) ? d3.sum(x.vals, (v) => v || 0) : null;
+    const cell = (v, ptxt, cls) => {
+      const shown = state.pnlMode === 'v' ? fmtV(v) : v == null ? '' : ptxt != null ? ptxt : '';
+      const td = elx('td', cls || '', shown || '–');
+      if (!shown) td.classList.add('pnl-blank');
+      if (x.kind === 'key' && v) td.classList.add(v < 0 ? 'txt-bad' : 'txt-good');
+      tr.appendChild(td);
+    };
+    x.vals.forEach((v, k) => { const p = x.pcts[k] && x.pcts[k].trim(); cell(v, p ? p.replace(/^-/, '−') : null); });
+    cell(sum, sum == null || !incSum ? null : fmtP(sum / incSum * 100), 'pnl-tot');
+  });
+  const box = elx('div', 'pnl-wrap'); box.appendChild(table);
+  wrap.replaceChildren(box);
+}
 /* ---------- pages ---------- */
 const DRAW = {
+  pnl: [drawPnl],
   overview: [drawHeader, drawRevenue, drawYoY, fillMonths, drawWaterfall, drawStructure, drawProfit, drawPrime, drawOpex, drawHeat, equalizeOverview],
   budget: [drawBudget],
   labour: [drawLabourKpis, drawLabourPct, drawPerLabour, drawLabourMix, drawLabourSplit],
@@ -1624,7 +1691,7 @@ const DRAW = {
 };
 function showPage() {
   const t = T(), pg = state.page;
-  const names = { overview: t.navOverview, budget: t.navBudget, labour: t.navLabour, dish: t.navDish, reimburse: t.navReimb, payments: t.navPay, robot: t.navRobotRev };
+  const names = { pnl: t.navPnl, overview: t.navOverview, budget: t.navBudget, labour: t.navLabour, dish: t.navDish, reimburse: t.navReimb, payments: t.navPay, robot: t.navRobotRev };
   PAGES.forEach((p) => { document.getElementById(p).hidden = p !== pg; });
   document.querySelectorAll('#nav a').forEach((a) => (a.dataset.page === pg ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.getElementById('page-title').textContent = names[pg];
