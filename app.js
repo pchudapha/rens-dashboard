@@ -17,8 +17,9 @@ const pageFromHash = () => { const h = (location.hash || '').slice(1); return PA
 const state = { pnlMode: 'v', fcMonth: null, year: null, month: null, source: null, page: pageFromHash(), reimbMonth: null, robotYear: null, tabs: { reimb: null, pay: null, dish: null, robot: null } };
 
 /* ---------- loading ---------- */
-const SECTIONS = { 'INCOME': 'Income', 'COST OF GOODS SOLD': 'COGS', 'Operating Expenses': 'Operating', 'Payroll Expenses': 'Payroll' };
-const SKIP = new Set(['Cost of Goods Sold', 'EXPENSES', 'GROSS PROFIT', 'PROFIT', 'Total Expenses']);
+// section headings, matched without regard to capitals (the sheet has used both "INCOME" and "Income")
+const SECTIONS = { 'income': 'Income', 'cost of goods sold': 'COGS', 'operating expenses': 'Operating', 'payroll expenses': 'Payroll' };
+const SKIP = new Set(['expenses', 'gross profit', 'profit', 'total expenses']);
 const toNum = (s) => {
   const t = String(s || '').trim();
   if (!t) return 0;
@@ -57,12 +58,15 @@ function parseSheet(text) {
   rows.forEach((r) => {
     const name = (r[0] || '').trim();
     if (!name) return;
-    if (SECTIONS[name]) { sec = SECTIONS[name]; return; }
+    const low = name.toLowerCase();
+    if (SECTIONS[low]) { sec = SECTIONS[low]; return; }
     const vals = [];
     if (cols) cols.forEach((i) => vals.push(toNum(r[i])));
     else for (let i = 1; i < r.length; i += 2) vals.push(toNum(r[i]));
-    if (name === 'Total Income') incomeTotal = vals;
-    if (SKIP.has(name) || name.startsWith('Total') || !sec) return;
+    if (low === 'total income') incomeTotal = vals;
+    // a "Total ..." line closes its section, so lines after it (Uncategorized Expense, Other Income, Other Expenses) are left out
+    if (/^total/i.test(name)) { sec = null; return; }
+    if (SKIP.has(low) || !sec) return;
     lines.push({ s: sec, n: name, v: vals });
   });
   if (!lines.length || !incomeTotal) throw new Error('P&L layout not recognised');
@@ -1871,7 +1875,11 @@ function drawFcTable(r, goal, recipes) {
   }), '');
 }
 /* ---------- P&L: the sheet itself, one year at a time ---------- */
-const PNL_KEY = new Set(['GROSS PROFIT', 'PROFIT']);
+const PNL_KEY = new Set(['gross profit', 'profit']);
+// top headings; other headings (Operating Expenses, Payroll Expenses) sit one step in
+const PNL_TOP = new Set(['income', 'cost of goods sold', 'expenses']);
+// lines the owner does not want shown: everything between Total Expenses and Profit, and Uncategorized Expense
+const PNL_HIDE = new Set(['uncategorized expense']);
 function drawPnl() {
   const t = T(), wrap = document.getElementById('pnl-table');
   const seg = document.getElementById('pnl-mode');
@@ -1890,23 +1898,27 @@ function drawPnl() {
   const amtCols = head.map((c, i) => i).filter((i) => i && !/%/.test(head[i]));
   const rows = [], heads = new Map();
   let depth = 0;
+  let hiding = false;
   RAW.slice(1).forEach((r) => {
-    const name = (r[0] || '').trim();
+    const name = (r[0] || '').trim(), low = name.toLowerCase();
     if (!name) return;
+    if (low === 'profit') hiding = false;
+    if (hiding || PNL_HIDE.has(low)) return;
+    if (low === 'total expenses') hiding = true;
     const vals = cols.map((c) => (isNum(r[c.v]) ? toNum(r[c.v]) : null));
     const prev = rows[rows.length - 1];
     if (prev && prev.name === name && prev.vals.join() === vals.join()) return; // the sheet repeats a total line
     // a heading has no amount in any month of any year (INCOME, Cost of Goods Sold, Operating Expenses ...)
-    const kind = PNL_KEY.has(name) ? 'key' : name.startsWith('Total') ? 'total' : amtCols.every((i) => !toNum(r[i])) ? 'sec' : 'item';
+    const kind = PNL_KEY.has(low) ? 'key' : /^total/i.test(name) ? 'total' : amtCols.every((i) => !toNum(r[i])) ? 'sec' : 'item';
     // indent from the layout: CAPITAL headings at the top, sub-headings one step in, lines under them one more
     let level;
     if (kind === 'key') level = depth = 0;
-    else if (kind === 'sec') { level = name === name.toUpperCase() ? 0 : 1; heads.set(name.toLowerCase(), level); depth = level + 1; }
-    else if (kind === 'total') { const h = heads.get(name.slice(6).toLowerCase()); level = h != null ? h : Math.max(0, depth - 1); depth = level; }
+    else if (kind === 'sec') { level = PNL_TOP.has(low) || (name === name.toUpperCase() && !heads.size) ? 0 : heads.has(low) ? heads.get(low) : 1; if (!heads.has(low)) heads.set(low, level); depth = level + 1; }
+    else if (kind === 'total') { const h = heads.get(low.replace(/^total\s+(for\s+)?/, '')); level = h != null ? h : Math.max(0, depth - 1); depth = level; }
     else level = depth;
     rows.push({ name, level, kind, vals, pcts: cols.map((c) => (c.p > 0 ? r[c.p] : '')) });
   });
-  const income = rows.find((x) => x.name === 'Total Income');
+  const income = rows.find((x) => x.name.toLowerCase() === 'total income');
   const incSum = income ? d3.sum(income.vals) : 0;
   const fmtV = (v) => (v == null ? '' : (v < 0 ? '−' : '') + d3.format(',.2f')(Math.abs(v)));
   const fmtP = (v) => (v == null ? '' : (v < 0 ? '−' : '') + d3.format('.2f')(Math.abs(v)) + '%');
