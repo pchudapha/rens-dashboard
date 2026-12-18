@@ -1670,8 +1670,6 @@ function drawRobotCollect(live, open, paid, now) {
 /* ---------- Food cost check: what the recipes say the food sold should have cost, against what was bought ---------- */
 // name key for matching POS names with recipe names: lower case, letters and digits only, a few spellings made the same
 const dkey = (s) => norm(s).replace(/&/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(/\bpao\b/g, 'pow').replace(/\bflavors?\b/g, 'flavours').replace(/\bprawns\b/g, 'prawn').trim();
-// modifiers that change neither the recipe nor the portion
-const NOT_A_DISH = /spicy|^(mild|medium|rare|well|medium rare|medium well|hot|cold)$|chilli|on the side|combo/i;
 const PROTEIN = /^(chicken|tofu|prawns?|pork|beef|shrimp|seafood|fish)$/i;
 // vegetarian choices: never the meat recipe, even when the dish has one
 const VEG = /^(veggie|vegan|vegetarian|tofu & veggie|vegetable)$/i;
@@ -1696,7 +1694,6 @@ function matchSales(items, recipes) {
   };
   const variant = (item, mod) => look(dkey(item + ' ' + modKey(mod))) || look(dkey(named(item) + ' ' + modKey(mod))) || null;
   const skip = new Set((C.salesExclude || []).map(norm));
-  const drinkNames = new Set(items.filter((i) => skip.has(norm(i.cat))).map((i) => dkey(i.n)));
   const lines = [], missing = [];
   items.forEach((it) => {
     if (skip.has(norm(it.cat)) || skip.has(norm(it.n))) return;
@@ -1714,15 +1711,8 @@ function matchSales(items, recipes) {
       loose.forEach((m) => miss(`${it.n} · ${m.n}`, m.q * k, sold ? m.q * k / sold : 0));
       if (rest > 0) direct ? add(direct, rest, rest / sold) : miss(it.n, rest, rest / sold);
     } else if (direct) add(direct, it.sold, 1);
-    else {
-      // a group or a combo whose modifiers are the dishes themselves (Uber Eats › Noodle & Rice › Pad Thai Chicken)
-      const mods = it.mods.filter((m) => m.q > 0 && !NOT_A_DISH.test(m.n) && !drinkNames.has(dkey(m.n)));
-      const hits = mods.map((m) => ({ m, r: find(m.n) }));
-      if (hits.some((h) => h.r)) {
-        const all = d3.sum(mods, (m) => m.q);
-        hits.forEach((h) => (h.r ? add(h.r, h.m.q, h.m.q / all, `${it.n} · ${h.m.n}`) : miss(h.m.n, h.m.q, h.m.q / all)));
-      } else miss(it.n, it.sold, 1);
-    }
+    // combos and sets (Birthday set, …) are left out: only dishes sold on their own count
+    else miss(it.n, it.sold, 1);
   });
   return { lines, missing };
 }
