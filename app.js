@@ -1716,7 +1716,16 @@ function matchSales(items, recipes) {
       // a combo or a group whose modifiers are the dishes themselves (Birthday set › Meat Lover Platter):
       // every dish in it counts at its recipe cost; the set's sales are split by the dishes' menu prices,
       // and modifiers that are not dishes (flavours, upgrades) take no share
-      const hits = it.mods.filter((m) => m.q > 0 && !drinkNames.has(dkey(m.n))).map((m) => ({ m, r: find(m.n) })).filter((h) => h.r);
+      const mods = it.mods.filter((m) => m.q > 0 && !drinkNames.has(dkey(m.n)));
+      const hits = mods.map((m) => ({ m, r: find(m.n) })).filter((h) => h.r);
+      // a dish in the set whose flavour is its own modifier (Fish HotPot + "A - Tomyum"): split it by the flavours picked
+      Object.entries(C.comboFlavour || {}).forEach(([dish, flav]) => {
+        const d = mods.find((m) => dkey(m.n) === dkey(dish));
+        if (!d) return;
+        const picks = Object.entries(flav).map(([f, rn]) => ({ q: d3.sum(mods.filter((m) => dkey(modKey(m.n)) === dkey(f)), (m) => m.q), r: find(rn) })).filter((x) => x.q > 0 && x.r);
+        const all = d3.sum(picks, (x) => x.q);
+        picks.forEach((x) => hits.push({ m: { n: `${d.n} · ${x.r.n}`, q: d.q * x.q / all }, r: x.r }));
+      });
       if (hits.length) {
         const wt = (h) => h.m.q * (h.r.price > 0 ? h.r.price : 1), all = d3.sum(hits, wt);
         hits.forEach((h) => add(h.r, h.m.q, wt(h) / all, `${it.n} · ${h.m.n}`));
@@ -1870,14 +1879,14 @@ function drawFcDishes(r) {
 }
 const fcByDish = (r) => [...d3.rollup(r.L, (ls) => ({ q: d3.sum(ls, (l) => l.q), v: d3.sum(ls, (l) => l.cost), s: d3.sum(ls, (l) => l.sales), unit: ls[0].r.costD }), (l) => l.r.n)]
   .map(([n, o]) => ({ n, ...o, rows: [] }));
-// every recipe in the Cost tab, with what was sold of it this month (dine-in)
+// every recipe in the Cost tab, with what was sold of it this month (dine-in), biggest sales first
 function drawFcTable(r, goal, recipes) {
   const t = T(), k = t.fc, h = k.heads;
   const sold = new Map(fcByDish({ L: r.A }).map((o) => [o.n, o]));
   const rows = recipes.map((d) => sold.get(d.n) || { n: d.n, q: 0, s: 0, v: 0, unit: d.costD });
   // extra rows for multiples such as "Chicken Satay ×4"
   sold.forEach((o, n) => { if (!recipes.some((d) => d.n === n)) rows.push(o); });
-  rows.sort((a, b) => b.v - a.v || b.s - a.s || a.n.localeCompare(b.n));
+  rows.sort((a, b) => b.s - a.s || b.v - a.v || a.n.localeCompare(b.n));
   listTable('t-fc-dishes', [[h[0], true], [h[1]], [h[2]], [h[3]], [h[4]], [h[5]]], rows.map((o) => {
     const p = o.s && o.unit ? o.v / o.s * 100 : null;
     if (!o.q) return [[o.n, 'muted'], [k.notSold, 'muted'], '', o.unit ? money2(o.unit) : [k.noCost, 'muted'], '', ''];

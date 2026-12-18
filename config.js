@@ -31,6 +31,10 @@ window.CONFIG = {
   foodCostTarget: 25,
   // food bought may differ from the recipe cost by this many points of sales (waste, staff meals, stock) and still look normal
   foodCostGap: 3,
+  // dishes in a set whose flavour is picked as a separate modifier: dish → { flavour modifier → recipe }
+  comboFlavour: {
+    'Fish HotPot': { 'Tomyum': 'Tom Yum Fish Hotpot (R)', 'Green Curry': 'Green Curry Fish Hotpot (R)', 'Namya': 'Nam Ya Curry Fish Hotpot (R)' }
+  },
   dishAlias: {
     'Meat Lover Platter (Great Value)': 'Meat Lover Platter',
     'Slow Braised Panang Curry Beef Ribs': 'Panang Curry Beef Ribs',
