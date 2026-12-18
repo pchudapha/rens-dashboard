@@ -1167,17 +1167,10 @@ function drawBudget() {
     { label: b.kPct(goal), value: pct(cogsP), tone: toneOf(cogsP <= goal) }
   ], '');
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  // this month and the next two, to plan ahead; a week can be picked to share its budget out by category
-  const months3 = d3.range(3).map((k) => new Date(now.getFullYear(), now.getMonth() + k, 1));
-  if (!(state.bgMonth >= 0 && state.bgMonth < 3)) state.bgMonth = 0;
-  const shownMonth = months3[state.bgMonth], weeks = weeksOf(shownMonth);
+  // this month's weeks; a week can be picked to share its budget out by category
+  const shownMonth = now, weeks = weeksOf(now);
   let pick = weeks.find((w) => +w.a === state.bgWeek) || weeks.find((w) => w.cur) || weeks[0];
   state.bgWeek = +pick.a;
-  document.getElementById('bg-month-switch').replaceChildren(...months3.map((m, k) => {
-    const btn = mk('button', '', m.toLocaleDateString(t.htmlLang, { month: 'short', year: 'numeric' })); btn.type = 'button';
-    btn.setAttribute('aria-pressed', String(k === state.bgMonth));
-    btn.addEventListener('click', () => { state.bgMonth = k; state.bgWeek = null; drawBudget(); }); return btn;
-  }));
   // one line for the maths: average sales × target = monthly budget ÷ days = daily budget
   document.getElementById('bg-calc').replaceChildren(...b.formula(money(avgM), goal, money(mBudget), daysIn(shownMonth), money(dayBudget(shownMonth)))
     .map((p) => (Array.isArray(p) ? mk('b', '', p[0]) : document.createTextNode(p))));
@@ -2129,7 +2122,7 @@ function render() {
 window.addEventListener('hashchange', () => {
   state.page = pageFromHash();
   // every visit starts from the defaults: whole year on the overview, all months on reimbursements, latest month on food cost
-  state.month = null; state.reimbMonth = null; state.fcMonth = null; state.bgMonth = 0; state.bgWeek = null;
+  state.month = null; state.reimbMonth = null; state.fcMonth = null; state.bgWeek = null;
   render(); window.scrollTo(0, 0);
 });
 document.getElementById('wf-month').addEventListener('change', (e) => { state.month = e.target.value; drawWaterfall(); });
