@@ -1179,6 +1179,7 @@ function drawBudget() {
   cats.forEach((c) => { c.share = c.v / tot; });
   const bills = state.tabs.bills && state.tabs.bills.filter((x) => !skip.has(norm(x.cat)));
   const monthSpent = bills ? d3.sum(bills.filter((x) => x.date >= first && x.date <= last), (x) => x.amt) : null;
+  drawBudgetNext(bills, wk0, dayBudget, cats, range);
   if (bills) drawBudgetWeek(bills, wkDays, dayBudget, wkBudget, cats, now, range(cur.a, cur.z), monthSpent, mBudget);
   else drawBudgetMock(wkDays, dayBudget, wkBudget, cats, now, range(cur.a, cur.z));
   document.querySelector('#budget .mock-badge').hidden = !!state.tabs.bills;
@@ -1187,6 +1188,42 @@ function drawBudget() {
     .concat([[b.total, '100%', [money(wkBudget), 'strong'], [money(mBudget), 'strong']]]), '');
   document.getElementById('bg-month-sub').textContent = b.monthSub(goal);
   drawBudgetMonths(rows, goal, fillTo('c-bg-month', 't-bg-cat', 300));
+}
+// next week's budget to hand the chef: the week's total and each category's share; last week's bills against last week's budget
+function drawBudgetNext(bills, wk0, dayBudget, cats, range) {
+  const t = T(), b = t.bg, mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const days = (s) => d3.range(7).map((i) => addDays(s, i)), weekBud = (s) => d3.sum(days(s), dayBudget);
+  const n0 = addDays(wk0, 7), n1 = addDays(n0, 6), p0 = addDays(wk0, -7), p1 = addDays(p0, 6);
+  const tot = weekBud(n0), shown = cats.filter((c) => c.share >= 0.02), rest = 1 - d3.sum(shown, (c) => c.share);
+  const lines = shown.map((c) => ({ n: c.n, v: tot * c.share })).concat(rest > 0.001 ? [{ n: b.nxOther, v: tot * rest, other: true }] : []);
+  document.getElementById('bg-next-sub').textContent = b.nxSub(range(n0, n1));
+  // left: the total
+  const left = mk('div'); left.append(mk('div', 'nx-total', money(tot)), mk('p', 'mk-note', b.nxPerDay(money(tot / 7))));
+  // middle: each category for the week and a day
+  const ul = mk('ul', 'nx-cats');
+  const row = (cells) => { const li = mk('li'); cells.forEach(([txt, cls]) => li.appendChild(mk('span', cls || '', txt))); ul.appendChild(li); };
+  row([['', 'head'], [b.nxWeekH, 'head r'], [b.nxPerDayH, 'head r']]);
+  lines.forEach((l) => row([[l.n], [money(l.v), 'r strong'], [money(l.v / 7), 'r muted']]));
+  // right: last week, spent against budget per category (from the bills)
+  const right = mk('div');
+  if (bills) {
+    const pb = weekBud(p0), inW = bills.filter((x) => x.date >= p0 && x.date <= p1), by = d3.rollup(inW, (v) => d3.sum(v, (x) => x.amt), (x) => norm(x.cat));
+    const ul2 = mk('ul', 'nx-cats'), row2 = (cells) => { const li = mk('li'); cells.forEach(([txt, cls]) => li.appendChild(mk('span', cls || '', txt))); ul2.appendChild(li); };
+    const used = d3.sum(inW, (x) => x.amt);
+    row2([[t.total, 'strong'], [money(used), 'r strong ' + (used > pb ? 'txt-bad' : 'txt-good')], [money(pb), 'r muted']]);
+    shown.forEach((c) => { const u = by.get(norm(c.n)) || 0, bd = pb * c.share; row2([[c.n], [money(u), 'r ' + (u > bd ? 'txt-bad' : '')], [money(bd), 'r muted']]); });
+    right.append(ul2, mk('p', 'mk-note', b.nxLastNote));
+  }
+  const col = (title, node) => { const d = mk('div', 'mk-col'); d.append(mk('h3', '', title), node); return d; };
+  document.getElementById('bg-next').replaceChildren(col(b.nxTotal, left), col(b.nxCats, ul), ...(bills ? [col(b.nxLast(range(p0, p1)), right)] : []));
+  // a plain text copy to send the chef
+  const btn = document.getElementById('bg-copy');
+  btn.textContent = t.bgCopy; btn.classList.remove('done');
+  btn.onclick = async () => {
+    const txt = [b.nxMsg(range(n0, n1), money(tot)), ...lines.map((l) => `• ${l.n}: ${money(l.v)}`)].join('\n');
+    try { await navigator.clipboard.writeText(txt); } catch (e) { window.prompt('', txt); return; }
+    btn.textContent = b.copied; btn.classList.add('done');
+  };
 }
 // this week from the bills in the COGS tab: budget, spent and left; each day against the daily budget; each category against its share of the week
 function drawBudgetWeek(bills, days, dayBudget, wkBudget, cats, now, rangeTxt, monthSpent, mBudget) {
