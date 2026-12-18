@@ -50,7 +50,25 @@ window.CONFIG = {
     'Tom Kha Coconut Chicken Soup': 'Tom Kha Chicken Soup',
     'Golden Banana Rolls': 'Banana Rolls',
     'House Made Coconut Ice Cream': 'Coconut Ice Cream',
-    'Coconut Ice Cream (1 Scoop)': 'Coconut Ice Cream'
+    'Coconut Ice Cream (1 Scoop)': 'Coconut Ice Cream',
+    // names used from October 2026
+    'Pad Kra Pow (Dinner)': 'Pad Kra Pow',
+    'Spring Rolls Pork': 'Pork Spring Roll (4 Pcs)',
+    'Chicken Satay (4pcs)': ['Chicken Satay', 4],
+    'Mango Sticky Rice (Now)': 'Mango Sticky Rice',
+    'Mango Sticky Rice (Later)': 'Mango Sticky Rice',
+    'Durian Sticky Rice (Now)': 'Durian Sticky Rice',
+    'Durian Sticky Rice (Later)': 'Durian Sticky Rice',
+    'Classic Thai Style Fried Rice - Crab & Fish Roe': 'Crab & Fish Roe Fried Rice',
+    'Classic Fried Rice with Crab & Fish Roe': 'Crab & Fish Roe Fried Rice',
+    'Slow-Braised Panang Short Ribs': 'Panang Curry Beef Ribs',
+    // lunch fish hotpot: the flavour is a modifier, regular size
+    'Fish Hotpot (R) Tom Yum': 'Tom Yum Fish Hotpot (R)',
+    'Fish Hotpot (R) Green Curry': 'Green Curry Fish Hotpot (R)',
+    'Fish Hotpot (R) Nam Ya': 'Nam Ya Curry Fish Hotpot (R)',
+    // recipes still to be costed in the Cost tab (counted once they have a cost)
+    'Five-Spice Slow- Braised Pork Hock': 'Kao Kha Moo',
+    'Thai Chicken Rice': 'Kao Mun Gai'
   },
   // Weekly Budget page: purchases (cost of goods sold) should stay at this % of sales.
   purchaseTarget: 25,

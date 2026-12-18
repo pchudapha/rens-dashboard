@@ -1660,12 +1660,24 @@ const NOT_A_DISH = /spicy|^(mild|medium|rare|well|medium rare|medium well|hot|co
 const PROTEIN = /^(chicken|tofu|prawns?|pork|beef|shrimp|seafood|fish)$/i;
 function matchSales(items, recipes) {
   const book = new Map(recipes.filter((r) => r.costD > 0).map((r) => [dkey(r.n), r]));
-  const alias = new Map(Object.entries(C.dishAlias || {}).map(([a, b]) => [dkey(a), dkey(b)]));
-  const named = (n) => alias.get(dkey(n)) || dkey(n);
-  const find = (n) => book.get(named(n)) || null;
-  // "R - One Flavor" -> "r", "Tom Yum / Curry" -> "tom yum curry"
-  const modKey = (m) => { const x = String(m).match(/^([RL])\s*-\s*one flavou?r/i); return x ? x[1] : m; };
-  const variant = (item, mod) => book.get(dkey(named(item) + ' ' + modKey(mod))) || null;
+  // dishAlias values are a recipe name, or [recipe name, how many recipe portions one sale is]
+  const alias = new Map(Object.entries(C.dishAlias || {}).map(([a, b]) => [dkey(a), [].concat(b)]));
+  const named = (n) => { const a = alias.get(dkey(n)); return a ? dkey(a[0]) : dkey(n); };
+  const look = (key) => {
+    const a = alias.get(key), r = book.get(a ? dkey(a[0]) : key);
+    if (!r || !a || !(a[1] > 1)) return r || null;
+    return { ...r, n: `${r.n} ×${a[1]}`, costD: r.costD * a[1], costO: r.costO * a[1] };
+  };
+  const find = (n) => look(dkey(n)) || book.get(named(n)) || null;
+  // "R - One Flavor" / "Regular" -> "r", "L - One Flavor" / "Large" -> "l", "A - Chicken" -> "chicken", "Tom Yum / Curry" -> "tom yum curry"
+  const modKey = (m) => {
+    const t = String(m).trim(), x = t.match(/^([RL])\s*-\s*one flavou?r/i);
+    if (x) return x[1];
+    if (/^regular$/i.test(t)) return 'R';
+    if (/^large$/i.test(t)) return 'L';
+    return t.replace(/^[A-Z]\s*-\s*/, '');
+  };
+  const variant = (item, mod) => look(dkey(item + ' ' + modKey(mod))) || look(dkey(named(item) + ' ' + modKey(mod))) || null;
   const skip = new Set((C.salesExclude || []).map(norm));
   const drinkNames = new Set(items.filter((i) => skip.has(norm(i.cat))).map((i) => dkey(i.n)));
   const lines = [], missing = [];
@@ -1676,7 +1688,7 @@ function matchSales(items, recipes) {
     const miss = (n, q, share) => missing.push({ m: it.m, n, cat: it.cat, q, sales: it.net * share });
     const direct = find(it.n);
     const vars = it.mods.map((m) => ({ m, r: variant(it.n, m.n) })).filter((v) => v.r && v.m.q > 0);
-    const loose = direct ? [] : it.mods.filter((m) => m.q > 0 && PROTEIN.test(m.n) && !variant(it.n, m.n));
+    const loose = direct ? [] : it.mods.filter((m) => m.q > 0 && PROTEIN.test(modKey(m.n)) && !variant(it.n, m.n));
     if (vars.length || loose.length) {
       // the protein or size is a modifier: split the dishes sold between them
       const vq = d3.sum(vars, (v) => v.m.q) + d3.sum(loose, (m) => m.q), sold = it.sold || vq;
