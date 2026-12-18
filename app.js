@@ -1677,6 +1677,12 @@ function drawPnl() {
   });
   const box = elx('div', 'pnl-wrap'); box.appendChild(table);
   wrap.replaceChildren(box);
+  // shrink the text until the whole year fits across without scrolling sideways (not below 8px)
+  for (let k = 0; k < 4 && box.scrollWidth > box.clientWidth + 1; k++) {
+    const fs = parseFloat(getComputedStyle(table).fontSize), next = Math.max(8, fs * box.clientWidth / box.scrollWidth - 0.1);
+    if (next >= fs) break;
+    table.style.fontSize = next + 'px';
+  }
 }
 /* ---------- pages ---------- */
 const DRAW = {
