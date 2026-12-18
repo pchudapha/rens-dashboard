@@ -10,10 +10,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261218i">
+<link rel="stylesheet" href="styles.css?v=20261218j">
 <script>
-  // phones are not allowed: a phone browser, or a small touch screen (also catches "request desktop site")
-  window.IS_PHONE = /iPhone|iPod|Android.*Mobile|Windows Phone|BlackBerry|Opera Mini|IEMobile|Mobile Safari/i.test(navigator.userAgent)
+  // phones and tablets are not allowed: a phone or tablet browser, an iPad asking for the desktop site (it says Macintosh
+  // but has a touch screen), a touch-only screen, or a small touch screen
+  window.IS_PHONE = /iPhone|iPod|iPad|Android|Windows Phone|BlackBerry|Opera Mini|IEMobile|Mobile|Tablet|Silk|Kindle|PlayBook/i.test(navigator.userAgent)
+    || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+    || (window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches)
     || (navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 600);
   if (window.IS_PHONE) document.documentElement.classList.add('phone-blocked');
 </script>
@@ -377,9 +380,9 @@
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.8.5/dist/d3.min.js"></script>
-<script src="config.js?v=20261218i"></script>
-<script src="i18n.js?v=20261218i"></script>
+<script src="config.js?v=20261218j"></script>
+<script src="i18n.js?v=20261218j"></script>
 <script src="snapshot.js"></script>
-<script src="app.js?v=20261218i"></script>
+<script src="app.js?v=20261218j"></script>
 </body>
 </html>

@@ -7,9 +7,12 @@
    Only a SHA-256 hash of the key is stored here, so the key cannot be read from the code.
    /owner/out removes the cookie from that browser.
 
-   To open the dashboard to everyone again: set CLOSED = false (or delete this file) and push. */
+   To open the dashboard to everyone again: set CLOSED = false and push.
 
-const CLOSED = true;
+   Phones and tablets are always refused the page (open or closed): their browsers say so in the user agent.
+   An iPad asking for the desktop site looks like a Mac here; the check in index.html catches it. */
+
+const CLOSED = false;
 const OWNER_KEY_SHA256 = '6b0a6173b8e532941ebed0bb14c48a29fe6fb0466bdd1bbea877da331d8d7324';
 
 export const config = { matcher: '/:path*' };
@@ -30,9 +33,13 @@ const setCookie = (value, maxAge) => `${COOKIE}=${value}; Path=/; HttpOnly; Secu
 const redirect = (to, cookie) => new Response(null, { status: 303, headers: { location: to, 'cache-control': 'no-store', 'set-cookie': cookie } });
 const pass = () => new Response(null, { headers: { 'x-middleware-next': '1' } });
 
+const MOBILE = /iPhone|iPod|iPad|Android|Windows Phone|BlackBerry|Opera Mini|IEMobile|Mobile|Tablet|Silk|Kindle|PlayBook/i;
+
 export default async function middleware(req) {
-  if (!CLOSED) return pass();
   const url = new URL(req.url), path = url.pathname;
+  const wantsPage = path === '/' || path.endsWith('.html') || (req.headers.get('accept') || '').includes('text/html');
+  if (wantsPage && MOBILE.test(req.headers.get('user-agent') || '')) return closed(403, 'computer');
+  if (!CLOSED) return pass();
 
   if (path === '/owner') {
     const key = url.searchParams.get('key') || '';
@@ -44,11 +51,10 @@ export default async function middleware(req) {
   if (PUBLIC.has(path)) return pass();
   if (await isOwnerKey(decodeURIComponent(getCookie(req, COOKIE) || ''))) return pass();
 
-  const wantsPage = path === '/' || path.endsWith('.html') || (req.headers.get('accept') || '').includes('text/html');
   return wantsPage ? closed(503) : new Response('Not available', { status: 403, headers: { 'cache-control': 'no-store' } });
 }
 
-function closed(status) {
+function closed(status, why) {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#12281c"><title>Rens Cafe &amp; Bistro</title>
 <link rel="icon" href="/logo.webp" type="image/webp">
@@ -59,7 +65,7 @@ function closed(status) {
   p{margin:0} .zh{font-size:15px;opacity:.8}
 </style></head><body>
 <img src="/logo.webp" alt="Rens Cafe &amp; Bistro" width="640" height="389">
-<p>This dashboard is not open yet.</p><p class="zh">此仪表板暂未开放。</p>
+${why === 'computer' ? '<p>This dashboard is available on a computer only.</p><p class="zh">此仪表板仅限在电脑上使用。</p>' : '<p>This dashboard is not open yet.</p><p class="zh">此仪表板暂未开放。</p>'}
 </body></html>`;
   return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

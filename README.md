@@ -22,7 +22,9 @@ Each time the page opens it reads the **P&L** tab of the company Google Sheet li
 
 ## Access
 
-`middleware.js` keeps the site closed to everyone but the owner while `CLOSED = true`. The owner opens `/owner?key=…` once per browser (the key is kept outside the repo; only its hash is in the code). `/owner/out` signs that browser out. To open the dashboard to everyone, set `CLOSED = false` or delete `middleware.js`, then push.
+The dashboard is open to anyone with the link on a computer. Phones and tablets (iPad included) get a "computer only" notice: `middleware.js` refuses the page to phone and tablet browsers, and the check at the top of `index.html` also catches an iPad asking for the desktop site.
+
+`middleware.js` can close the site to everyone but the owner again: set `CLOSED = true` and push. The owner then opens `/owner?key=…` once per browser (the key is kept outside the repo; only its hash is in the code), and `/owner/out` signs that browser out.
 
 ## Files
 
