@@ -18,6 +18,10 @@ Each time the page opens it reads the **P&L** tab of the company Google Sheet li
 - Charts show the selected year only, with a dashed straight-line trend and a chip giving the average change per month.
 - If Google Sheets can't be reached, the page shows the copy in `snapshot.js` with a notice.
 
+## Access
+
+`middleware.js` keeps the site closed to everyone but the owner while `CLOSED = true`. The owner opens `/owner?key=…` once per browser (the key is kept outside the repo; only its hash is in the code). `/owner/out` signs that browser out. To open the dashboard to everyone, set `CLOSED = false` or delete `middleware.js`, then push.
+
 ## Files
 
 | File | Purpose |
@@ -28,6 +32,7 @@ Each time the page opens it reads the **P&L** tab of the company Google Sheet li
 | `i18n.js` | English and Chinese text |
 | `app.js` | Loading, calculations and charts (d3) |
 | `snapshot.js` | Fallback copy of the sheet |
+| `middleware.js` | Owner-only access while the site is closed |
 
 Language: toggle in the top-right corner, or open with `?lang=en` / `?lang=zh`.
 
