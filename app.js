@@ -1147,15 +1147,18 @@ function drawBudget() {
   const avgM = sales / n, mBudget = avgM * goal / 100, cogsP = sales ? cogs / sales * 100 : 0, avgCogs = cogs / n;
   const dayBudget = (d) => mBudget / daysIn(d);
   const now = today0(), wk0 = weekStart(now);
-  // the weeks of this month (Monday to Sunday, cut at the month's first and last day), each with the budget for its days
+  // the weeks of a month (Monday to Sunday, cut at the month's first and last day), each with the budget for its days
+  const weeksOf = (mo) => {
+    const first = new Date(mo.getFullYear(), mo.getMonth(), 1), last = new Date(mo.getFullYear(), mo.getMonth(), daysIn(mo)), out = [];
+    for (let s0 = weekStart(first); s0 <= last; s0 = addDays(s0, 7)) {
+      const a = s0 < first ? first : s0, z = addDays(s0, 6) > last ? last : addDays(s0, 6), days = Math.round((z - a) / 864e5) + 1;
+      out.push({ a, z, days, v: dayBudget(mo) * days, cur: +s0 === +wk0 });
+    }
+    return out;
+  };
   const first = new Date(now.getFullYear(), now.getMonth(), 1), last = new Date(now.getFullYear(), now.getMonth(), daysIn(now));
-  const weeks = []; for (let s0 = weekStart(first); s0 <= last; s0 = addDays(s0, 7)) {
-    const a = s0 < first ? first : s0, z = addDays(s0, 6) > last ? last : addDays(s0, 6), days = Math.round((z - a) / 864e5) + 1;
-    weeks.push({ a, z, days, v: dayBudget(now) * days, cur: +s0 === +wk0 });
-  }
-  const cur = weeks.find((w) => w.cur), wkDays = d3.range(cur.days).map((i) => addDays(cur.a, i)), wkBudget = cur.v;
+  const cur = weeksOf(now).find((w) => w.cur), wkDays = d3.range(cur.days).map((i) => addDays(cur.a, i)), wkBudget = cur.v;
   const period = t.period(rows.map((r) => r.m));
-  const monthName = now.toLocaleDateString(t.htmlLang, { month: 'long', year: 'numeric' });
   const range = (a, z) => `${a.toLocaleDateString(t.htmlLang, { day: 'numeric', month: 'short' })} – ${z.toLocaleDateString(t.htmlLang, { day: 'numeric', month: 'short' })}`;
   kpiCards('kpis-budget', [
     { label: b.kAvg, value: money(avgM) },
@@ -1164,14 +1167,29 @@ function drawBudget() {
     { label: b.kPct(goal), value: pct(cogsP), tone: toneOf(cogsP <= goal) }
   ], '');
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  // this month and the next two, to plan ahead; a week can be picked to share its budget out by category
+  const months3 = d3.range(3).map((k) => new Date(now.getFullYear(), now.getMonth() + k, 1));
+  if (!(state.bgMonth >= 0 && state.bgMonth < 3)) state.bgMonth = 0;
+  const shownMonth = months3[state.bgMonth], weeks = weeksOf(shownMonth);
+  let pick = weeks.find((w) => +w.a === state.bgWeek) || weeks.find((w) => w.cur) || weeks[0];
+  state.bgWeek = +pick.a;
+  document.getElementById('bg-month-switch').replaceChildren(...months3.map((m, k) => {
+    const btn = mk('button', '', m.toLocaleDateString(t.htmlLang, { month: 'short', year: 'numeric' })); btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(k === state.bgMonth));
+    btn.addEventListener('click', () => { state.bgMonth = k; state.bgWeek = null; drawBudget(); }); return btn;
+  }));
   // one line for the maths: average sales × target = monthly budget ÷ days = daily budget
-  document.getElementById('bg-calc').replaceChildren(...b.formula(money(avgM), goal, money(mBudget), daysIn(now), money(dayBudget(now)))
+  document.getElementById('bg-calc').replaceChildren(...b.formula(money(avgM), goal, money(mBudget), daysIn(shownMonth), money(dayBudget(shownMonth)))
     .map((p) => (Array.isArray(p) ? mk('b', '', p[0]) : document.createTextNode(p))));
-  document.getElementById('bg-weeks-title').textContent = b.weeksTitle(monthName);
-  // the month as one bar, a segment per week, as wide as its days
+  document.getElementById('bg-weeks-title').textContent = b.weeksTitle(shownMonth.toLocaleDateString(t.htmlLang, { month: 'long', year: 'numeric' }));
+  // the month as one bar, a segment per week, as wide as its days; the picked week is filled
   document.getElementById('bg-weeks').replaceChildren(...weeks.map((w) => {
-    const li = mk('li', w.cur ? 'cur' : ''); li.style.flexGrow = String(w.days);
-    li.append(mk('span', 'w-range', range(w.a, w.z)), mk('span', 'w-val', money(w.v)), mk('span', 'w-days', w.cur ? b.thisWeek : b.daysWord(w.days))); return li;
+    const li = mk('li', w === pick ? 'cur' : ''); li.style.flexGrow = String(w.days);
+    li.setAttribute('role', 'button'); li.tabIndex = 0;
+    li.append(mk('span', 'w-range', range(w.a, w.z)), mk('span', 'w-val', money(w.v)), mk('span', 'w-days', w.cur ? b.thisWeek : b.daysWord(w.days)));
+    const go = () => { state.bgWeek = +w.a; drawBudget(); };
+    li.addEventListener('click', go); li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    return li;
   }));
   // budget shared out by this year's purchase mix
   const cats = foodLines.map((l) => ({ n: item(l.n), v: d3.sum(rows, (r) => l.v[r.i]) })).filter((c) => c.v / cogs >= 0.001).sort((a, b) => b.v - a.v);
@@ -1179,51 +1197,24 @@ function drawBudget() {
   cats.forEach((c) => { c.share = c.v / tot; });
   const bills = state.tabs.bills && state.tabs.bills.filter((x) => !skip.has(norm(x.cat)));
   const monthSpent = bills ? d3.sum(bills.filter((x) => x.date >= first && x.date <= last), (x) => x.amt) : null;
-  drawBudgetNext(bills, wk0, dayBudget, cats, range);
   if (bills) drawBudgetWeek(bills, wkDays, dayBudget, wkBudget, cats, now, range(cur.a, cur.z), monthSpent, mBudget);
   else drawBudgetMock(wkDays, dayBudget, wkBudget, cats, now, range(cur.a, cur.z));
   document.querySelector('#budget .mock-badge').hidden = !!state.tabs.bills;
   document.querySelector('#budget .mock-card').classList.toggle('real', !!state.tabs.bills);
-  listTable('t-bg-cat', [[b.cHeads[0], true], [b.cHeads[1]], [b.cHeads[2]], [b.cHeads[3]]], cats.map((c) => [c.n, pct(c.share * 100), [money(wkBudget * c.share), 'strong'], money(mBudget * c.share)])
-    .concat([[b.total, '100%', [money(wkBudget), 'strong'], [money(mBudget), 'strong']]]), '');
-  document.getElementById('bg-month-sub').textContent = b.monthSub(goal);
-  drawBudgetMonths(rows, goal, fillTo('c-bg-month', 't-bg-cat', 300));
-}
-// next week's budget to hand the chef: the week's total and each category's share; last week's bills against last week's budget
-function drawBudgetNext(bills, wk0, dayBudget, cats, range) {
-  const t = T(), b = t.bg, mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  const days = (s) => d3.range(7).map((i) => addDays(s, i)), weekBud = (s) => d3.sum(days(s), dayBudget);
-  const n0 = addDays(wk0, 7), n1 = addDays(n0, 6), p0 = addDays(wk0, -7), p1 = addDays(p0, 6);
-  const tot = weekBud(n0), shown = cats.filter((c) => c.share >= 0.02), rest = 1 - d3.sum(shown, (c) => c.share);
-  const lines = shown.map((c) => ({ n: c.n, v: tot * c.share })).concat(rest > 0.001 ? [{ n: b.nxOther, v: tot * rest, other: true }] : []);
-  document.getElementById('bg-next-sub').textContent = b.nxSub(range(n0, n1));
-  // left: the total
-  const left = mk('div'); left.append(mk('div', 'nx-total', money(tot)), mk('p', 'mk-note', b.nxPerDay(money(tot / 7))));
-  // middle: each category for the week and a day
-  const ul = mk('ul', 'nx-cats');
-  const row = (cells) => { const li = mk('li'); cells.forEach(([txt, cls]) => li.appendChild(mk('span', cls || '', txt))); ul.appendChild(li); };
-  row([['', 'head'], [b.nxWeekH, 'head r'], [b.nxPerDayH, 'head r']]);
-  lines.forEach((l) => row([[l.n], [money(l.v), 'r strong'], [money(l.v / 7), 'r muted']]));
-  // right: last week, spent against budget per category (from the bills)
-  const right = mk('div');
-  if (bills) {
-    const pb = weekBud(p0), inW = bills.filter((x) => x.date >= p0 && x.date <= p1), by = d3.rollup(inW, (v) => d3.sum(v, (x) => x.amt), (x) => norm(x.cat));
-    const ul2 = mk('ul', 'nx-cats'), row2 = (cells) => { const li = mk('li'); cells.forEach(([txt, cls]) => li.appendChild(mk('span', cls || '', txt))); ul2.appendChild(li); };
-    const used = d3.sum(inW, (x) => x.amt);
-    row2([[t.total, 'strong'], [money(used), 'r strong ' + (used > pb ? 'txt-bad' : 'txt-good')], [money(pb), 'r muted']]);
-    shown.forEach((c) => { const u = by.get(norm(c.n)) || 0, bd = pb * c.share; row2([[c.n], [money(u), 'r ' + (u > bd ? 'txt-bad' : '')], [money(bd), 'r muted']]); });
-    right.append(ul2, mk('p', 'mk-note', b.nxLastNote));
-  }
-  const col = (title, node) => { const d = mk('div', 'mk-col'); d.append(mk('h3', '', title), node); return d; };
-  document.getElementById('bg-next').replaceChildren(col(b.nxTotal, left), col(b.nxCats, ul), ...(bills ? [col(b.nxLast(range(p0, p1)), right)] : []));
-  // a plain text copy to send the chef
+  // the picked week shared out by category, and a plain text copy to send the chef
+  const pr = range(pick.a, pick.z), pv = pick.v;
+  document.getElementById('bg-cat-sub').textContent = b.catSub(pr);
+  listTable('t-bg-cat', [[b.cHeads[0], true], [b.cHeads[1]], [b.wkHead(pr)], [b.cHeads[3]]], cats.map((c) => [c.n, pct(c.share * 100), [money(pv * c.share), 'strong'], money(mBudget * c.share)])
+    .concat([[b.total, '100%', [money(pv), 'strong'], [money(mBudget), 'strong']]]), '');
   const btn = document.getElementById('bg-copy');
   btn.textContent = t.bgCopy; btn.classList.remove('done');
   btn.onclick = async () => {
-    const txt = [b.nxMsg(range(n0, n1), money(tot)), ...lines.map((l) => `• ${l.n}: ${money(l.v)}`)].join('\n');
+    const txt = [b.msg(pr, money(pv)), ...cats.map((c) => `• ${c.n}: ${money(pv * c.share)}`)].join('\n');
     try { await navigator.clipboard.writeText(txt); } catch (e) { window.prompt('', txt); return; }
     btn.textContent = b.copied; btn.classList.add('done');
   };
+  document.getElementById('bg-month-sub').textContent = b.monthSub(goal);
+  drawBudgetMonths(rows, goal, fillTo('c-bg-month', 't-bg-cat', 300));
 }
 // this week from the bills in the COGS tab: budget, spent and left; each day against the daily budget; each category against its share of the week
 function drawBudgetWeek(bills, days, dayBudget, wkBudget, cats, now, rangeTxt, monthSpent, mBudget) {
@@ -2138,7 +2129,7 @@ function render() {
 window.addEventListener('hashchange', () => {
   state.page = pageFromHash();
   // every visit starts from the defaults: whole year on the overview, all months on reimbursements, latest month on food cost
-  state.month = null; state.reimbMonth = null; state.fcMonth = null;
+  state.month = null; state.reimbMonth = null; state.fcMonth = null; state.bgMonth = 0; state.bgWeek = null;
   render(); window.scrollTo(0, 0);
 });
 document.getElementById('wf-month').addEventListener('change', (e) => { state.month = e.target.value; drawWaterfall(); });
