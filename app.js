@@ -538,7 +538,7 @@ function drawHeader() {
     costTile(t.payroll, 'payroll'),
     { label: k.profit, value: money(tt.profit), tone: toneOf(tt.profit >= 0), note: '',
       d: pp ? { txt: (tt.profit >= pp.profit ? '+' : '−') + money(Math.abs(tt.profit - pp.profit)), good: tt.profit >= pp.profit } : moneyTrend((r) => r.profit, true) },
-    { label: k.prime(C.primeTarget), value: pct(tt.primeP), tone: toneOf(tt.primeP <= C.primeTarget[1]), note: '',
+    { label: k.prime(C.primeTarget), value: pct(tt.primeP), tone: toneOf(tt.primeP <= C.primeTarget), note: '',
       d: pp ? ptsDelta(tt.primeP, pp.primeP, false) : ptsTrend((r) => r.primeP) }
   ], cmp);
 }
@@ -683,6 +683,8 @@ function drawStructure() {
 
 // line chart of a % metric against a target band: points at or under the top of the band are green, above it red
 function pctLine(id, rows, acc, color, band, title, name, tipRows, lowerGood = true) {
+  // band: one target, or [low, high]
+  band = [].concat(band); if (band.length === 1) band = [band[0], band[0]];
   const t = T(), H = fitH(id, 290), M = { t: 26, r: 18, b: 28, l: 40 };
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', title);
@@ -690,8 +692,14 @@ function pctLine(id, rows, acc, color, band, title, name, tipRows, lowerGood = t
   const y = d3.scaleLinear().domain([Math.min(band[0] - 8, d3.min(rows, acc) - 4), Math.max(band[1] + 20, d3.max(rows, acc) + 5)]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
   xAxis(svg, x, H - M.b, t.mShort, every(w * 0.75, rows.length));
-  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', y(band[1])).attr('height', y(band[0]) - y(band[1])).style('fill', 'var(--band)');
-  svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(band[1])).attr('y2', y(band[1])).style('stroke', 'var(--muted)').attr('stroke-width', 1).attr('stroke-dasharray', '2 3').style('opacity', 0.7);
+  if (band[0] !== band[1]) {
+    svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', y(band[1])).attr('height', y(band[0]) - y(band[1])).style('fill', 'var(--band)');
+    svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(band[1])).attr('y2', y(band[1])).style('stroke', 'var(--muted)').attr('stroke-width', 1).attr('stroke-dasharray', '2 3').style('opacity', 0.7);
+  } else {
+    // a single target: dashed line, its value under the line's left end
+    svg.append('line').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(band[1])).attr('y2', y(band[1])).style('stroke', 'var(--ink)').attr('stroke-width', 1.2).attr('stroke-dasharray', '5 4');
+    svg.append('text').attr('class', 'lbl').attr('x', M.l + 4).attr('y', y(band[1]) + 13).attr('text-anchor', 'start').text(t.tgtAt(band[1]));
+  }
   const f = trendLine(svg, x, y, rows, acc);
   trendChip(id, name, f, signPts, -1, 0.15);
   const ok = (r) => (lowerGood ? acc(r) <= band[1] : acc(r) >= band[0]);
@@ -846,7 +854,7 @@ const labourTotals = (rows) => {
   return { all, wages: d3.sum(p, (x) => x.wages), statutory: d3.sum(p, (x) => x.statutory), pct: inc ? all / inc * 100 : 0, per: all ? inc / all : 0 };
 };
 // revenue per labour dollar that matches the top of the labour benchmark (35% -> $2.86)
-const perTarget = () => 100 / C.labourTarget[1];
+const perTarget = () => 100 / C.labourTarget;
 function drawLabourKpis() {
   const t = T(), k = t.labourKpi, rows = yearRows(), prev = priorRows();
   const a = labourTotals(rows), b = prev && labourTotals(prev);
@@ -854,7 +862,7 @@ function drawLabourKpis() {
   const chg = (x, y, higherGood) => ({ txt: signPct((x / y - 1) * 100), good: higherGood ? x >= y : x <= y });
   kpiCards('kpis-labour', [
     { label: k.total, value: money(a.all), d: b && chg(a.all, b.all, false) },
-    { label: k.pct(C.labourTarget), value: pct(a.pct), tone: toneOf(a.pct <= C.labourTarget[1]), d: b && ptsDelta(a.pct, b.pct, false) },
+    { label: k.pct(C.labourTarget), value: pct(a.pct), tone: toneOf(a.pct <= C.labourTarget), d: b && ptsDelta(a.pct, b.pct, false) },
     { label: k.wages, value: money(a.wages), d: b && chg(a.wages, b.wages, false) },
     { label: k.statutory, value: money(a.statutory), d: b && chg(a.statutory, b.statutory, false) },
     { label: k.per, value: '$' + d3.format('.2f')(a.per), tone: toneOf(a.per >= perTarget()),
@@ -1739,7 +1747,7 @@ function drawFoodCost() {
     const L = lines.filter((l) => l.m === m), sales = d3.sum(L, (l) => l.sales), cost = d3.sum(L, (l) => l.cost);
     const pl = S.find((r) => r.m === m);
     const bought = pl ? d3.sum(LINES.filter((l) => l.s === 'COGS' && !skip.has(norm(l.n))), (l) => l.v[pl.i]) : null;
-    return { m, L, A: all.filter((l) => l.m === m), sales, cost, qty: d3.sum(L, (l) => l.q), costP: sales ? cost / sales * 100 : 0, bought, boughtP: bought != null && pl.food ? bought / pl.food * 100 : null };
+    return { m, L, A: all.filter((l) => l.m === m), sales, cost, qty: d3.sum(L, (l) => l.q), costP: sales ? cost / sales * 100 : 0, bought, food: pl ? pl.food : null, boughtP: bought != null && pl.food ? bought / pl.food * 100 : null };
   });
   const r = rows.find((x) => x.m === state.fcMonth);
   kpiCards('kpis-foodcost', [
@@ -1813,7 +1821,8 @@ function drawFcGap(rows, H = 280) {
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
   hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, d) => show(ev, t.mLabel(d.m), [
-    ['var(--s3)', k.recipeWord, pct(d.costP)], ['var(--s1)', k.boughtWord, pct(d.boughtP)], [null, k.gapWord, signPts(d.g)]]), hide);
+    ['var(--s3)', k.recipeWord, pct(d.costP)], ['var(--s1)', k.boughtWord, `${money(d.bought)} · ${pct(d.boughtP)}`], [null, k.gapWord, signPts(d.g)],
+    [null, k.gapMoney, (d.g >= 0 ? '+' : '−') + money(Math.abs(d.g) / 100 * d.food).replace('−', '')]]), hide);
 }
 // each month a dot: food sales across, food bought up. Dots near the recipe line mean purchases follow sales.
 function drawFcScatter(rows, goal, H = 280) {

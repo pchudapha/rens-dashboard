@@ -28,7 +28,7 @@ window.CONFIG = {
   // POS name -> recipe name in the Cost tab, where the two differ. Dishes whose protein or size is a modifier
   // (Pad Thai + Chicken, Tom Yum Fish Hotpot + R - One Flavor) are matched to "Pad Thai Chicken", "... (R)" by themselves.
   // food cost % (of food sales) the dishes and the food bought should stay at or under
-  foodCostTarget: 30,
+  foodCostTarget: 25,
   // food bought may differ from the recipe cost by this many points of sales (waste, staff meals, stock) and still look normal
   foodCostGap: 3,
   dishAlias: {
@@ -71,12 +71,12 @@ window.CONFIG = {
     'Five-Spice Slow- Braised Pork Hock': 'Kao Kha Moo',
     'Thai Chicken Rice': 'Kao Mun Gai'
   },
-  // Weekly Budget page: purchases (cost of goods sold) should stay at this % of sales.
+  // Weekly Budget page: purchases (cost of goods sold) should stay at this % of food sales.
   purchaseTarget: 25,
   // Weekly Budget is food only: these cost-of-goods lines from the P&L are left out
   budgetExclude: ['Alcohol', 'Drinks'],
-  // Prime cost reference band (% of income) used across the dashboard.
-  primeTarget: [60, 65],
-  // Labour cost reference band (% of income) on the Labour & Payroll page.
-  labourTarget: [25, 35]
+  // Prime cost target (% of income): cost of goods 25% + labour 35%.
+  primeTarget: 60,
+  // Labour cost target (% of income) on the Labour & Payroll page.
+  labourTarget: 35
 };
