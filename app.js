@@ -1681,7 +1681,7 @@ function matchSales(items, recipes) {
   const look = (key) => {
     const a = alias.get(key), r = book.get(a ? dkey(a[0]) : key);
     if (!r || !a || !(a[1] > 1)) return r || null;
-    return { ...r, n: `${r.n} ×${a[1]}`, costD: r.costD * a[1], costO: r.costO * a[1] };
+    return { ...r, n: `${r.n} ×${a[1]}`, costD: r.costD * a[1], costO: r.costO * a[1], price: r.price * a[1] };
   };
   const find = (n) => look(dkey(n)) || book.get(named(n)) || null;
   // "R - One Flavor" / "Regular" -> "r", "L - One Flavor" / "Large" -> "l", "A - Chicken" -> "chicken", "Tom Yum / Curry" -> "tom yum curry"
@@ -1694,6 +1694,7 @@ function matchSales(items, recipes) {
   };
   const variant = (item, mod) => look(dkey(item + ' ' + modKey(mod))) || look(dkey(named(item) + ' ' + modKey(mod))) || null;
   const skip = new Set((C.salesExclude || []).map(norm));
+  const drinkNames = new Set(items.filter((i) => skip.has(norm(i.cat))).map((i) => dkey(i.n)));
   const lines = [], missing = [];
   items.forEach((it) => {
     if (skip.has(norm(it.cat)) || skip.has(norm(it.n))) return;
@@ -1711,8 +1712,16 @@ function matchSales(items, recipes) {
       loose.forEach((m) => miss(`${it.n} · ${m.n}`, m.q * k, sold ? m.q * k / sold : 0));
       if (rest > 0) direct ? add(direct, rest, rest / sold) : miss(it.n, rest, rest / sold);
     } else if (direct) add(direct, it.sold, 1);
-    // combos and sets (Birthday set, …) are left out: only dishes sold on their own count
-    else miss(it.n, it.sold, 1);
+    else {
+      // a combo or a group whose modifiers are the dishes themselves (Birthday set › Meat Lover Platter):
+      // every dish in it counts at its recipe cost; the set's sales are split by the dishes' menu prices,
+      // and modifiers that are not dishes (flavours, upgrades) take no share
+      const hits = it.mods.filter((m) => m.q > 0 && !drinkNames.has(dkey(m.n))).map((m) => ({ m, r: find(m.n) })).filter((h) => h.r);
+      if (hits.length) {
+        const wt = (h) => h.m.q * (h.r.price > 0 ? h.r.price : 1), all = d3.sum(hits, wt);
+        hits.forEach((h) => add(h.r, h.m.q, wt(h) / all, `${it.n} · ${h.m.n}`));
+      } else miss(it.n, it.sold, 1);
+    }
   });
   return { lines, missing };
 }
