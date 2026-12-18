@@ -722,6 +722,8 @@ function drawPrime() {
 }
 
 function drawWaterfall() {
+  // no month picked (or one outside the year): the whole year
+  if (state.month !== 'all' && !yearRows().some((r) => r.m === state.month)) state.month = 'all';
   const t = T(), all = state.month === 'all', r = all ? total(yearRows()) : S.find((s) => s.m === state.month);
   const H = fitH('c-waterfall', 300), M = { t: 24, r: 6, b: 44, l: 52 };
   const { svg, w, show, hide } = frame('c-waterfall', H);
