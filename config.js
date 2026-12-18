@@ -27,8 +27,8 @@ window.CONFIG = {
   salesDelivery: /uber|online|doordash|skip|fantuan|delivery/i,
   // POS name -> recipe name in the Cost tab, where the two differ. Dishes whose protein or size is a modifier
   // (Pad Thai + Chicken, Tom Yum Fish Hotpot + R - One Flavor) are matched to "Pad Thai Chicken", "... (R)" by themselves.
-  // gap (percentage points of food sales) between bought and expected food cost that still counts as normal
-  foodCostGap: 3,
+  // food cost % (of food sales) the dishes and the food bought should stay at or under
+  foodCostTarget: 30,
   dishAlias: {
     'Meat Lover Platter (Great Value)': 'Meat Lover Platter',
     'Slow Braised Panang Curry Beef Ribs': 'Panang Curry Beef Ribs',
