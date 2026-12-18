@@ -57,16 +57,17 @@ window.CONFIG = {
     'Chicken Satay (4pcs)': ['Chicken Satay', 4],
     'Mango Sticky Rice (Now)': 'Mango Sticky Rice',
     'Mango Sticky Rice (Later)': 'Mango Sticky Rice',
+    'Golden Banana Rolls (Now)': 'Banana Rolls',
+    'Golden Banana Rolls (Later)': 'Banana Rolls',
+    'Golden Deep Fried Banana Rolls': 'Banana Rolls',
     'Durian Sticky Rice (Now)': 'Durian Sticky Rice',
     'Durian Sticky Rice (Later)': 'Durian Sticky Rice',
     'Classic Thai Style Fried Rice - Crab & Fish Roe': 'Crab & Fish Roe Fried Rice',
     'Classic Fried Rice with Crab & Fish Roe': 'Crab & Fish Roe Fried Rice',
     'Slow-Braised Panang Short Ribs': 'Panang Curry Beef Ribs',
-    // lunch fish hotpot: the flavour is a modifier, regular size
-    'Fish Hotpot (R) Tom Yum': 'Tom Yum Fish Hotpot (R)',
-    'Fish Hotpot (R) Green Curry': 'Green Curry Fish Hotpot (R)',
-    'Fish Hotpot (R) Nam Ya': 'Nam Ya Curry Fish Hotpot (R)',
-    // recipes still to be costed in the Cost tab (counted once they have a cost)
+    // Spring Rolls with no choice made are pork
+    'Spring Rolls': 'Pork Spring Roll (4 Pcs)',
+    // lunch menu recipes (lunch dishes are not matched to the dinner recipes)
     'Five-Spice Slow- Braised Pork Hock': 'Kao Kha Moo',
     'Thai Chicken Rice': 'Kao Mun Gai'
   },

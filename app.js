@@ -1658,8 +1658,10 @@ const dkey = (s) => norm(s).replace(/&/g, ' ').replace(/[^a-z0-9]+/g, ' ').repla
 // modifiers that change neither the recipe nor the portion
 const NOT_A_DISH = /spicy|^(mild|medium|rare|well|medium rare|medium well|hot|cold)$|chilli|on the side|combo/i;
 const PROTEIN = /^(chicken|tofu|prawns?|pork|beef|shrimp|seafood|fish)$/i;
+// vegetarian choices: never the meat recipe, even when the dish has one
+const VEG = /^(veggie|vegan|vegetarian|tofu & veggie|vegetable)$/i;
 function matchSales(items, recipes) {
-  const book = new Map(recipes.filter((r) => r.costD > 0).map((r) => [dkey(r.n), r]));
+  const book = new Map(recipes.map((r) => [dkey(r.n), r]));
   // dishAlias values are a recipe name, or [recipe name, how many recipe portions one sale is]
   const alias = new Map(Object.entries(C.dishAlias || {}).map(([a, b]) => [dkey(a), [].concat(b)]));
   const named = (n) => { const a = alias.get(dkey(n)); return a ? dkey(a[0]) : dkey(n); };
@@ -1684,16 +1686,16 @@ function matchSales(items, recipes) {
   items.forEach((it) => {
     if (skip.has(norm(it.cat)) || skip.has(norm(it.n))) return;
     const deliv = C.salesDelivery.test(it.cat);
-    const add = (r, q, share) => lines.push({ m: it.m, r, q, sales: it.net * share, cost: q * (deliv ? r.costO : r.costD), deliv });
+    const add = (r, q, share, src = it.n) => lines.push({ m: it.m, r, q, src, sales: it.net * share, cost: q * (deliv ? r.costO : r.costD), deliv });
     const miss = (n, q, share) => missing.push({ m: it.m, n, cat: it.cat, q, sales: it.net * share });
     const direct = find(it.n);
     const vars = it.mods.map((m) => ({ m, r: variant(it.n, m.n) })).filter((v) => v.r && v.m.q > 0);
-    const loose = direct ? [] : it.mods.filter((m) => m.q > 0 && PROTEIN.test(modKey(m.n)) && !variant(it.n, m.n));
+    const loose = it.mods.filter((m) => m.q > 0 && !variant(it.n, m.n) && (VEG.test(modKey(m.n)) || (!direct && PROTEIN.test(modKey(m.n)))));
     if (vars.length || loose.length) {
       // the protein or size is a modifier: split the dishes sold between them
       const vq = d3.sum(vars, (v) => v.m.q) + d3.sum(loose, (m) => m.q), sold = it.sold || vq;
       const k = vq > sold ? sold / vq : 1, rest = Math.max(0, sold - vq);
-      vars.forEach((v) => add(v.r, v.m.q * k, sold ? v.m.q * k / sold : 0));
+      vars.forEach((v) => add(v.r, v.m.q * k, sold ? v.m.q * k / sold : 0, `${it.n} · ${v.m.n}`));
       loose.forEach((m) => miss(`${it.n} · ${m.n}`, m.q * k, sold ? m.q * k / sold : 0));
       if (rest > 0) direct ? add(direct, rest, rest / sold) : miss(it.n, rest, rest / sold);
     } else if (direct) add(direct, it.sold, 1);
@@ -1703,7 +1705,7 @@ function matchSales(items, recipes) {
       const hits = mods.map((m) => ({ m, r: find(m.n) }));
       if (hits.some((h) => h.r)) {
         const all = d3.sum(mods, (m) => m.q);
-        hits.forEach((h) => (h.r ? add(h.r, h.m.q, h.m.q / all) : miss(h.m.n, h.m.q, h.m.q / all)));
+        hits.forEach((h) => (h.r ? add(h.r, h.m.q, h.m.q / all, `${it.n} · ${h.m.n}`) : miss(h.m.n, h.m.q, h.m.q / all)));
       } else miss(it.n, it.sold, 1);
     }
   });
@@ -1714,7 +1716,8 @@ function drawFoodCost() {
   const items = tabOrSetup('foodcost', state.tabs.sales, t.fcCols);
   if (!items) return;
   // dine-in dishes that have a recipe in the Cost tab; delivery and items without a recipe are left out
-  const lines = matchSales(items, state.tabs.dish || []).lines.filter((l) => !l.deliv);
+  const recipes = state.tabs.dish || [];
+  const all = matchSales(items, recipes).lines.filter((l) => !l.deliv), lines = all.filter((l) => l.r.costD > 0);
   const months = [...new Set(items.map((i) => i.m))].sort();
   // start on the latest month that the P&L also has
   const withPl = months.filter((m) => S.some((r) => r.m === m));
@@ -1730,7 +1733,7 @@ function drawFoodCost() {
     const L = lines.filter((l) => l.m === m), sales = d3.sum(L, (l) => l.sales), cost = d3.sum(L, (l) => l.cost);
     const pl = S.find((r) => r.m === m);
     const bought = pl ? d3.sum(LINES.filter((l) => l.s === 'COGS' && !skip.has(norm(l.n))), (l) => l.v[pl.i]) : null;
-    return { m, L, sales, cost, qty: d3.sum(L, (l) => l.q), costP: sales ? cost / sales * 100 : 0, bought, boughtP: bought != null && pl.food ? bought / pl.food * 100 : null };
+    return { m, L, A: all.filter((l) => l.m === m), sales, cost, qty: d3.sum(L, (l) => l.q), costP: sales ? cost / sales * 100 : 0, bought, boughtP: bought != null && pl.food ? bought / pl.food * 100 : null };
   });
   const r = rows.find((x) => x.m === state.fcMonth);
   kpiCards('kpis-foodcost', [
@@ -1744,7 +1747,7 @@ function drawFoodCost() {
   document.getElementById('fc-gap-ok').textContent = k.gapOk(C.foodCostGap);
   drawFcGap(both);
   drawFcScatter(both, goal);
-  drawFcTable(r, goal);
+  drawFcTable(r, goal, recipes);
   // the dish table always starts folded
   document.querySelectorAll('#foodcost details.more').forEach((d) => { d.open = false; });
 }
@@ -1853,13 +1856,18 @@ function drawFcDishes(r) {
 }
 const fcByDish = (r) => [...d3.rollup(r.L, (ls) => ({ q: d3.sum(ls, (l) => l.q), v: d3.sum(ls, (l) => l.cost), s: d3.sum(ls, (l) => l.sales), unit: ls[0].r.costD }), (l) => l.r.n)]
   .map(([n, o]) => ({ n, ...o, rows: [] }));
-// every dine-in dish with a recipe: sold, sales, cost and food cost %
-function drawFcTable(r, goal) {
+// every recipe in the Cost tab, with what was sold of it this month (dine-in)
+function drawFcTable(r, goal, recipes) {
   const t = T(), k = t.fc, h = k.heads;
-  const by = fcByDish(r).sort((a, b) => b.v - a.v);
-  listTable('t-fc-dishes', [[h[0], true], [h[1]], [h[2]], [h[3]], [h[4]], [h[5]]], by.map((o) => {
-    const p = o.s ? o.v / o.s * 100 : 0;
-    return [o.n, d3.format(',.0f')(o.q), money(o.s), money2(o.unit), money(o.v), [pct(p), p > goal ? 'neg strong' : 'pos strong']];
+  const sold = new Map(fcByDish({ L: r.A }).map((o) => [o.n, o]));
+  const rows = recipes.map((d) => sold.get(d.n) || { n: d.n, q: 0, s: 0, v: 0, unit: d.costD });
+  // extra rows for multiples such as "Chicken Satay ×4"
+  sold.forEach((o, n) => { if (!recipes.some((d) => d.n === n)) rows.push(o); });
+  rows.sort((a, b) => b.v - a.v || b.s - a.s || a.n.localeCompare(b.n));
+  listTable('t-fc-dishes', [[h[0], true], [h[1]], [h[2]], [h[3]], [h[4]], [h[5]]], rows.map((o) => {
+    const p = o.s && o.unit ? o.v / o.s * 100 : null;
+    if (!o.q) return [[o.n, 'muted'], [k.notSold, 'muted'], '', o.unit ? money2(o.unit) : [k.noCost, 'muted'], '', ''];
+    return [o.n, d3.format(',.0f')(o.q), money(o.s), o.unit ? money2(o.unit) : [k.noCost, 'muted'], o.unit ? money(o.v) : '—', p == null ? '—' : [pct(p), p > goal ? 'neg strong' : 'pos strong']];
   }), '');
 }
 /* ---------- P&L: the sheet itself, one year at a time ---------- */
