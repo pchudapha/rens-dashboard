@@ -1728,6 +1728,10 @@ function drawFoodCost() {
   ], '');
   drawFcCompare(rows, goal);
   drawFcDishes(r);
+  const both = rows.filter((x) => x.boughtP != null && x.sales);
+  document.getElementById('fc-gap-ok').textContent = k.gapOk(C.foodCostGap);
+  drawFcGap(both);
+  drawFcScatter(both, goal);
   drawFcTable(r, goal);
   // the dish table always starts folded
   document.querySelectorAll('#foodcost details.more').forEach((d) => { d.open = false; });
@@ -1750,6 +1754,7 @@ function drawFcCompare(rows, goal, H = 300) {
       if (v == null) return;
       const x0 = x(r.m) + x2(key);
       svg.append('path').attr('d', barPath(x0, y(v), x2.bandwidth(), y(0))).style('fill', col);
+      if (x2.bandwidth() < 14 && key === 'e') return; // too thin for two labels: the bought bar keeps its label
       const g = label(svg, x0 + x2.bandwidth() / 2, y(v) - 6, narrow ? d3.format('.0f')(v) + '%' : pct(v), toneOf(v <= goal));
       if (narrow) g.select('text').style('font-size', '10px');
     });
@@ -1762,6 +1767,69 @@ function drawFcCompare(rows, goal, H = 300) {
     ['var(--s3)', k.recipeWord, `${money(r.cost)} · ${pct(r.costP)}`],
     ['var(--s1)', k.boughtWord, r.bought == null ? '—' : `${money(r.bought)} · ${pct(r.boughtP)}`],
     [null, k.tgt(goal), '']]), hide);
+}
+// each month: points of sales bought beyond what the recipes needed; within the allowance is normal
+function drawFcGap(rows, H = 280) {
+  const t = T(), k = t.fc, id = 'c-fc-gap', M = { t: 22, r: 8, b: 28, l: 44 }, lim = C.foodCostGap;
+  if (!rows.length) return emptyChart(id, k.noPl);
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', k.gapTitle);
+  const data = rows.map((r) => ({ ...r, g: r.boughtP - r.costP }));
+  const x = band(data, M, w, 0.3);
+  const ext = Math.max(lim * 2, d3.max(data, (d) => Math.abs(d.g)));
+  const y = d3.scaleLinear().domain([Math.min(-lim, d3.min(data, (d) => d.g)) * 1.15, Math.max(lim, d3.max(data, (d) => d.g)) * 1.15]).nice().range([H - M.b, M.t]);
+  // the normal band
+  svg.append('rect').attr('x', M.l).attr('width', w - M.l - M.r).attr('y', y(lim)).attr('height', y(-lim) - y(lim)).style('fill', 'var(--band)');
+  yAxis(svg, y, M.l, w - M.r, (v) => (v > 0 ? '+' : '') + v);
+  const oneYear = new Set(data.map((r) => r.m.slice(0, 4))).size === 1;
+  xAxis(svg, x, H - M.b, oneYear ? t.mShort : t.mLabel, every(w, data.length));
+  data.forEach((d) => {
+    const up = d.g >= 0;
+    svg.append('path').attr('d', up ? barPath(x(d.m), y(d.g), x.bandwidth(), y(0)) : barPathDown(x(d.m), y(0), x.bandwidth(), y(d.g))).style('fill', 'var(--s1)');
+    const txt = (d.g > 0 ? '+' : d.g < 0 ? '−' : '') + d3.format('.1f')(Math.abs(d.g));
+    const g = label(svg, x(d.m) + x.bandwidth() / 2, up ? y(d.g) - 6 : y(d.g) + 14, txt, toneOf(Math.abs(d.g) <= lim));
+    if (x.bandwidth() < 30) g.select('text').style('font-size', '10px');
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, d) => show(ev, t.mLabel(d.m), [
+    ['var(--s3)', k.recipeWord, pct(d.costP)], ['var(--s1)', k.boughtWord, pct(d.boughtP)], [null, k.gapWord, signPts(d.g)]]), hide);
+}
+// each month a dot: food sales across, food bought up. Dots near the recipe line mean purchases follow sales.
+function drawFcScatter(rows, goal, H = 280) {
+  const t = T(), k = t.fc, id = 'c-fc-scatter', M = { t: 14, r: 16, b: 34, l: 52 };
+  if (!rows.length) return emptyChart(id, k.noPl);
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', k.scatterTitle);
+  const pts = rows.map((r) => { const pl = S.find((s) => s.m === r.m); return { ...r, fs: pl.food }; });
+  const rate = d3.sum(pts, (p) => p.costP * p.fs) / d3.sum(pts, (p) => p.fs) / 100;
+  const xMax = d3.max(pts, (p) => p.fs) * 1.08, xMin = d3.min(pts, (p) => p.fs) * 0.9;
+  const x = d3.scaleLinear().domain([xMin, xMax]).nice().range([M.l, w - M.r]);
+  const yMax = Math.max(d3.max(pts, (p) => p.bought), x.domain()[1] * goal / 100) * 1.08;
+  const y = d3.scaleLinear().domain([0, yMax]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, axisMoney);
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - M.b})`).call(d3.axisBottom(x).ticks(5).tickFormat(axisMoney).tickSize(0).tickPadding(8)).call((g) => g.select('.domain').remove());
+  const [x0, x1] = x.domain();
+  const line = (r, col) => svg.append('line').attr('x1', x(x0)).attr('x2', x(x1)).attr('y1', y(x0 * r)).attr('y2', y(x1 * r)).style('stroke', col).style('stroke-dasharray', '5 4').style('stroke-width', 1.4);
+  line(rate, 'var(--s2)'); line(goal / 100, 'var(--ink)');
+  const placed = [];
+  pts.slice().sort((a, b) => y(a.bought) - y(b.bought)).forEach((p) => {
+    const ok = p.boughtP - p.costP <= C.foodCostGap && p.boughtP - p.costP >= -C.foodCostGap;
+    // month labels sit right of the dot, nudged down when they would cover another label
+    let ly = y(p.bought) + 4;
+    const lx = x(p.fs) + 9;
+    for (let n = 0; n < 6 && placed.some((q) => Math.abs(q.x - lx) < 30 && Math.abs(q.y - ly) < 12); n++) ly += 12;
+    placed.push({ x: lx, y: ly });
+    p.ly = ly; p.ok = ok;
+  });
+  pts.forEach((p) => {
+    const ok = p.ok;
+    svg.append('circle').attr('cx', x(p.fs)).attr('cy', y(p.bought)).attr('r', 6).style('fill', 'var(--s1)').style('stroke', '#fff').style('stroke-width', 1.5)
+      .on('pointerenter pointermove', (ev) => show(ev, t.mLabel(p.m), [[null, k.plSales, money(p.fs)], ['var(--s1)', k.boughtWord, `${money(p.bought)} · ${pct(p.boughtP)}`], ['var(--s3)', k.recipeWord, pct(p.costP)]]))
+      .on('pointerleave', hide);
+    svg.append('text').attr('class', 'lbl ' + (ok ? 'txt-good' : 'txt-bad')).attr('x', x(p.fs) + 9).attr('y', p.ly).style('font-size', '10.5px').style('font-weight', 600)
+      .style('fill', ok ? 'var(--good)' : 'var(--bad)').text(t.mShort(p.m));
+  });
+  svg.append('text').attr('class', 'lbl').attr('x', (M.l + w - M.r) / 2).attr('y', H - 2).attr('text-anchor', 'middle').text(k.plSales);
 }
 // which dishes the ingredients went into, by recipe cost
 function drawFcDishes(r) {

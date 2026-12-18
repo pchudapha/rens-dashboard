@@ -29,6 +29,8 @@ window.CONFIG = {
   // (Pad Thai + Chicken, Tom Yum Fish Hotpot + R - One Flavor) are matched to "Pad Thai Chicken", "... (R)" by themselves.
   // food cost % (of food sales) the dishes and the food bought should stay at or under
   foodCostTarget: 30,
+  // food bought may differ from the recipe cost by this many points of sales (waste, staff meals, stock) and still look normal
+  foodCostGap: 3,
   dishAlias: {
     'Meat Lover Platter (Great Value)': 'Meat Lover Platter',
     'Slow Braised Panang Curry Beef Ribs': 'Panang Curry Beef Ribs',

@@ -253,14 +253,24 @@
         <div class="seg period-seg" role="group" id="fc-months"></div>
         <div class="kpis" id="kpis-foodcost"></div>
         <div class="grid">
-          <article class="card span-12">
+          <article class="card span-8">
             <div class="card-head"><div><h2 data-i18n="fcCompareTitle"></h2></div>
               <ul class="legend"><li><i class="sw" style="background:var(--s3)"></i><span data-i18n="fcExpWord"></span></li><li><i class="sw" style="background:var(--s1)"></i><span data-i18n="fcActWord"></span></li><li><i class="sw sw-budget"></i><span data-i18n="fcTgtWord"></span></li></ul></div>
             <div class="chart" id="c-fc-compare"></div>
           </article>
-          <article class="card span-12">
+          <article class="card span-4">
             <div class="card-head"><div><h2 data-i18n="fcDishesTitle"></h2></div></div>
             <div class="chart" id="c-fc-dishes"></div>
+          </article>
+          <article class="card span-6">
+            <div class="card-head"><div><h2 data-i18n="fcGapTitle"></h2></div>
+              <ul class="legend"><li><b class="txt-good dot" aria-hidden="true">●</b><span id="fc-gap-ok"></span></li><li><b class="txt-bad dot" aria-hidden="true">●</b><span data-i18n="fcGapBad"></span></li></ul></div>
+            <div class="chart" id="c-fc-gap"></div>
+          </article>
+          <article class="card span-6">
+            <div class="card-head"><div><h2 data-i18n="fcScatterTitle"></h2></div>
+              <ul class="legend"><li><i class="sw sw-budget" style="border-top-color:var(--s2)"></i><span data-i18n="fcExpWord"></span></li><li><i class="sw sw-budget"></i><span data-i18n="fcTgtWord"></span></li></ul></div>
+            <div class="chart" id="c-fc-scatter"></div>
           </article>
           <details class="card span-12 more">
             <summary><h2 data-i18n="fcTableTitle"></h2></summary>
