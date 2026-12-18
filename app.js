@@ -1704,7 +1704,9 @@ function drawFoodCost() {
   // dine-in dishes that have a recipe in the Cost tab; delivery and items without a recipe are left out
   const lines = matchSales(items, state.tabs.dish || []).lines.filter((l) => !l.deliv);
   const months = [...new Set(items.map((i) => i.m))].sort();
-  if (!state.fcMonth || !months.includes(state.fcMonth)) state.fcMonth = months[months.length - 1];
+  // start on the latest month that the P&L also has
+  const withPl = months.filter((m) => S.some((r) => r.m === m));
+  if (!state.fcMonth || !months.includes(state.fcMonth)) state.fcMonth = (withPl.length ? withPl : months)[(withPl.length ? withPl : months).length - 1];
   const seg = document.getElementById('fc-months');
   seg.replaceChildren(...months.map((m) => {
     const b = elx('button', '', t.mLabel(m)); b.type = 'button'; b.setAttribute('aria-pressed', String(state.fcMonth === m));
@@ -1727,6 +1729,8 @@ function drawFoodCost() {
   drawFcCompare(rows, goal);
   drawFcDishes(r);
   drawFcTable(r, goal);
+  // the dish table always starts folded
+  document.querySelectorAll('#foodcost details.more').forEach((d) => { d.open = false; });
 }
 // food cost % each month: by recipe and as bought, against the fixed target (dashed line)
 function drawFcCompare(rows, goal, H = 300) {
@@ -1737,13 +1741,17 @@ function drawFcCompare(rows, goal, H = 300) {
   const top = Math.max(goal, d3.max(rows, (r) => Math.max(r.costP, r.boughtP || 0)) || 0);
   const y = d3.scaleLinear().domain([0, top * 1.2]).nice().range([H - M.b, M.t]);
   yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
-  xAxis(svg, x, H - M.b, t.mLabel, 1);
+  // one year: month names only; narrow bars: whole-number labels
+  const oneYear = new Set(rows.map((r) => r.m.slice(0, 4))).size === 1;
+  xAxis(svg, x, H - M.b, oneYear ? t.mShort : t.mLabel, every(w, rows.length));
+  const narrow = x2.bandwidth() < 34;
   rows.forEach((r) => {
     [['e', r.costP, 'var(--s3)'], ['a', r.boughtP, 'var(--s1)']].forEach(([key, v, col]) => {
       if (v == null) return;
       const x0 = x(r.m) + x2(key);
       svg.append('path').attr('d', barPath(x0, y(v), x2.bandwidth(), y(0))).style('fill', col);
-      label(svg, x0 + x2.bandwidth() / 2, y(v) - 6, pct(v), toneOf(v <= goal));
+      const g = label(svg, x0 + x2.bandwidth() / 2, y(v) - 6, narrow ? d3.format('.0f')(v) + '%' : pct(v), toneOf(v <= goal));
+      if (narrow) g.select('text').style('font-size', '10px');
     });
   });
   svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
