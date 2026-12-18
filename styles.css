@@ -377,3 +377,4 @@ table.pnl tr.pnl-key td { font-weight: 700; background: color-mix(in srgb, var(-
 table.pnl tr.pnl-key td.pnl-tot { background: color-mix(in srgb, var(--s3) 45%, var(--surface)); }
 table.pnl tbody tr:not(.pnl-sec):hover td { background: color-mix(in srgb, var(--s2) 10%, var(--surface)); }
 .pnl-none { color: var(--muted); padding: 40px 0; text-align: center; }
+table.list td.muted { color: var(--muted); }

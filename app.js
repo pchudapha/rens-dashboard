@@ -9,12 +9,12 @@ const signPct = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + d3.format('.1f')(Mat
 const axisMoney = (v) => (v < 0 ? '−$' : '$') + d3.format('~s')(Math.abs(v));
 
 let MONTHS = [], LINES = [], S = [], YEARS = [], RAW = null;
-const PAGES = ['pnl', 'overview', 'budget', 'labour', 'dish', 'reimburse', 'payments', 'robot'];
+const PAGES = ['pnl', 'overview', 'budget', 'labour', 'dish', 'foodcost', 'reimburse', 'payments', 'robot'];
 // which business each page belongs to (sidebar section and the line above the title)
 const ROBOT_PAGES = new Set(['robot']);
 const ALIAS = { menu: 'dish' };
 const pageFromHash = () => { const h = (location.hash || '').slice(1); return PAGES.includes(h) ? h : ALIAS[h] || 'overview'; };
-const state = { pnlMode: 'v', year: null, month: null, source: null, page: pageFromHash(), reimbMonth: null, robotYear: null, tabs: { reimb: null, pay: null, dish: null, robot: null } };
+const state = { pnlMode: 'v', fcMonth: null, year: null, month: null, source: null, page: pageFromHash(), reimbMonth: null, robotYear: null, tabs: { reimb: null, pay: null, dish: null, robot: null } };
 
 /* ---------- loading ---------- */
 const SECTIONS = { 'INCOME': 'Income', 'COST OF GOODS SOLD': 'COGS', 'Operating Expenses': 'Operating', 'Payroll Expenses': 'Payroll' };
@@ -244,6 +244,42 @@ async function loadRobotTab() {
     return out.length ? out : null;
   } catch (e) { return null; }
 }
+/* POS item sales by month. Category rows, item rows (Sold, Net sales) and modifier rows (Modifier qty. sold) as exported;
+   blank Month / Category / Category/Item cells carry down. Read from the HTML view so "1/2026" stays as typed. */
+function salesMonth(v) {
+  const s = String(v || '').trim();
+  let m = s.match(/^(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[2]}-${m[1].padStart(2, '0')}`;
+  m = s.match(/^\d{1,2}\/(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[2]}-${m[1].padStart(2, '0')}`;
+  m = s.match(/^(\d{4})-(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}`;
+  return monthFromLabel(s);
+}
+async function loadSalesTab() {
+  try {
+    const gid = await gidOf(C.salesTab, C.salesGid);
+    if (!gid) return null;
+    const grid = htmlGrid(await fetchHtml(sheetHtml(`htmlview/sheet?headers=false&gid=${gid}`)));
+    const hr = grid.findIndex((r) => r && r.some((v) => norm(v) === 'category/item'));
+    if (hr < 0) return null;
+    const keys = grid[hr].map(norm), at = (...n) => { for (const k of n) { const i = keys.indexOf(k); if (i >= 0) return i; } return -1; };
+    const cM = at('month'), cC = at('category'), cI = at('category/item'), cN = at('net sales'), cMod = at('modifier name'),
+      cMq = at('modifier qty. sold', 'modifier qty sold'), cS = at('sold', 'qty sold', 'items sold');
+    const items = [];
+    let month = null, cat = null, cur = null;
+    grid.slice(hr + 1).forEach((r) => {
+      if (!r) return;
+      const g = (i) => (i >= 0 ? String(r[i] || '').trim() : '');
+      if (g(cM)) month = salesMonth(g(cM)) || month;
+      if (g(cC)) { cat = g(cC); cur = null; }
+      if (!month || !cat || norm(cat) === 'total') return;
+      if (g(cI)) { cur = { m: month, cat, n: g(cI), sold: toNum(g(cS)), net: toNum(g(cN)), mods: [] }; items.push(cur); }
+      else if (g(cMod) && cur) cur.mods.push({ n: g(cMod), q: toNum(g(cMq)) });
+    });
+    return items.length ? items : null;
+  } catch (e) { return null; }
+}
 async function loadCostTab() {
   try {
     let gid = C.dishGid;
@@ -258,14 +294,16 @@ async function loadCostTab() {
   } catch (e) { return null; }
 }
 async function loadTabs() {
-  const [r, p, d, rb] = await Promise.all([
+  const [r, p, d, rb, ds] = await Promise.all([
     loadTab(C.reimbursementsTab, [['员工', 'staff'], ['总金额', '金额', 'amount', 'total']]),
     loadTab(C.paymentsTab, [['payee', '收款人'], ['总金额', 'amount', 'total', '金额'], ['paid?', 'paid', 'status']]),
     loadCostTab(),
-    loadRobotTab()
+    loadRobotTab(),
+    loadSalesTab()
   ]);
   return {
     dish: d,
+    sales: ds,
     robot: rb,
     // one row per item a staff member bought: 员工 staff, 发票日期 receipt date, Store, 费用类型 category, 费用细节 item,
     // 金额 + GST + PST + Bottle Deposit = 总金额 total, Paid? checkbox, Payment Date, Invoice, Confirmation Sent
@@ -1199,7 +1237,7 @@ function hbars(id, items, color, label, tip, opt = {}) {
   const H = top.length * rowH + 4, all = d3.sum(top, (o) => o.v);
   const { svg, w, show, hide } = frame(id, H);
   svg.attr('aria-label', label);
-  const x = d3.scaleLinear().domain([0, top[0].v]).range([0, opt.fill ? w - 130 : w * 0.6]);
+  const x = d3.scaleLinear().domain([0, d3.max(top, (o) => o.v)]).range([0, opt.fill ? w - 130 : w * 0.6]);
   top.forEach((o, i) => {
     const g = svg.append('g').attr('transform', `translate(0,${i * rowH})`);
     g.append('text').attr('class', 'lbl').attr('y', 11).style('fill', 'var(--ink)').text(o.n);
@@ -1614,6 +1652,136 @@ function drawRobotCollect(live, open, paid, now) {
   const right = elx('div', 'rc-right'); right.append(top, elx('p', 'rc-head', t.robWaiting), list);
   el.replaceChildren(ring, right);
 }
+/* ---------- Food cost check: what the recipes say the food sold should have cost, against what was bought ---------- */
+// name key for matching POS names with recipe names: lower case, letters and digits only, a few spellings made the same
+const dkey = (s) => norm(s).replace(/&/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(/\bpao\b/g, 'pow').replace(/\bflavors?\b/g, 'flavours').replace(/\bprawns\b/g, 'prawn').trim();
+// modifiers that change neither the recipe nor the portion
+const NOT_A_DISH = /spicy|^(mild|medium|rare|well|medium rare|medium well|hot|cold)$|chilli|on the side|combo/i;
+const PROTEIN = /^(chicken|tofu|prawns?|pork|beef|shrimp|seafood|fish)$/i;
+function matchSales(items, recipes) {
+  const book = new Map(recipes.filter((r) => r.costD > 0).map((r) => [dkey(r.n), r]));
+  const alias = new Map(Object.entries(C.dishAlias || {}).map(([a, b]) => [dkey(a), dkey(b)]));
+  const named = (n) => alias.get(dkey(n)) || dkey(n);
+  const find = (n) => book.get(named(n)) || null;
+  // "R - One Flavor" -> "r", "Tom Yum / Curry" -> "tom yum curry"
+  const modKey = (m) => { const x = String(m).match(/^([RL])\s*-\s*one flavou?r/i); return x ? x[1] : m; };
+  const variant = (item, mod) => book.get(dkey(named(item) + ' ' + modKey(mod))) || null;
+  const skip = new Set((C.salesExclude || []).map(norm));
+  const drinkNames = new Set(items.filter((i) => skip.has(norm(i.cat))).map((i) => dkey(i.n)));
+  const lines = [], missing = [];
+  items.forEach((it) => {
+    if (skip.has(norm(it.cat)) || skip.has(norm(it.n))) return;
+    const deliv = C.salesDelivery.test(it.cat);
+    const add = (r, q, share) => lines.push({ m: it.m, r, q, sales: it.net * share, cost: q * (deliv ? r.costO : r.costD), deliv });
+    const miss = (n, q, share) => missing.push({ m: it.m, n, cat: it.cat, q, sales: it.net * share });
+    const direct = find(it.n);
+    const vars = it.mods.map((m) => ({ m, r: variant(it.n, m.n) })).filter((v) => v.r && v.m.q > 0);
+    const loose = direct ? [] : it.mods.filter((m) => m.q > 0 && PROTEIN.test(m.n) && !variant(it.n, m.n));
+    if (vars.length || loose.length) {
+      // the protein or size is a modifier: split the dishes sold between them
+      const vq = d3.sum(vars, (v) => v.m.q) + d3.sum(loose, (m) => m.q), sold = it.sold || vq;
+      const k = vq > sold ? sold / vq : 1, rest = Math.max(0, sold - vq);
+      vars.forEach((v) => add(v.r, v.m.q * k, sold ? v.m.q * k / sold : 0));
+      loose.forEach((m) => miss(`${it.n} · ${m.n}`, m.q * k, sold ? m.q * k / sold : 0));
+      if (rest > 0) direct ? add(direct, rest, rest / sold) : miss(it.n, rest, rest / sold);
+    } else if (direct) add(direct, it.sold, 1);
+    else {
+      // a group or a combo whose modifiers are the dishes themselves (Uber Eats › Noodle & Rice › Pad Thai Chicken)
+      const mods = it.mods.filter((m) => m.q > 0 && !NOT_A_DISH.test(m.n) && !drinkNames.has(dkey(m.n)));
+      const hits = mods.map((m) => ({ m, r: find(m.n) }));
+      if (hits.some((h) => h.r)) {
+        const all = d3.sum(mods, (m) => m.q);
+        hits.forEach((h) => (h.r ? add(h.r, h.m.q, h.m.q / all) : miss(h.m.n, h.m.q, h.m.q / all)));
+      } else miss(it.n, it.sold, 1);
+    }
+  });
+  return { lines, missing };
+}
+function drawFoodCost() {
+  const t = T(), k = t.fc;
+  const items = tabOrSetup('foodcost', state.tabs.sales, t.fcCols);
+  if (!items) return;
+  const recipes = state.tabs.dish || [];
+  const { lines, missing } = matchSales(items, recipes);
+  const months = [...new Set(items.map((i) => i.m))].sort();
+  if (!state.fcMonth || !months.includes(state.fcMonth)) state.fcMonth = months[months.length - 1];
+  const seg = document.getElementById('fc-months');
+  seg.replaceChildren(...months.map((m) => {
+    const b = elx('button', '', t.mLabel(m)); b.type = 'button'; b.setAttribute('aria-pressed', String(state.fcMonth === m));
+    b.addEventListener('click', () => { state.fcMonth = m; drawFoodCost(); }); return b;
+  }));
+  const skip = new Set((C.budgetExclude || []).map(norm));
+  // one row per month: food sales from the POS, what the recipes say it cost, and what the P&L says was bought
+  const rows = months.map((m) => {
+    const L = lines.filter((l) => l.m === m), M = missing.filter((x) => x.m === m);
+    const covered = d3.sum(L, (l) => l.sales), expected = d3.sum(L, (l) => l.cost), sales = covered + d3.sum(M, (x) => x.sales);
+    const rate = covered ? expected / covered : 0;
+    const pl = S.find((r) => r.m === m);
+    const actual = pl ? d3.sum(LINES.filter((l) => l.s === 'COGS' && !skip.has(norm(l.n))), (l) => l.v[pl.i]) : null;
+    const plSales = pl ? pl.food : null;
+    return { m, L, M, sales, covered, coverage: sales ? covered / sales * 100 : 0, expected, rate, expAll: rate * sales,
+      actual, plSales, expP: rate * 100, actP: actual != null && plSales ? actual / plSales * 100 : null };
+  });
+  const r = rows.find((x) => x.m === state.fcMonth);
+  const gap = r.actual != null ? r.actual - r.expAll : null, gapP = r.actP != null ? r.actP - r.expP : null;
+  kpiCards('kpis-foodcost', [
+    { label: k.sales, value: money(r.sales), note: k.salesNote },
+    { label: k.expected, value: money(r.expAll), note: k.pctOf(pct(r.expP)) },
+    { label: k.actual, value: r.actual == null ? '—' : money(r.actual), note: r.actP == null ? k.noPl : k.pctOf(pct(r.actP)) },
+    { label: k.gap, value: gap == null ? '—' : (gap > 0 ? '+' : gap < 0 ? '−' : '') + money(Math.abs(gap)).replace('−', ''), tone: gap == null ? null : toneOf(gapP <= C.foodCostGap),
+      note: gapP == null ? '' : k.gapNote(signPts(gapP)) },
+    { label: k.coverage, value: pct(r.coverage), note: k.coverageNote(new Set(r.M.map((x) => x.n)).size) }
+  ], '');
+  drawFcCompare(rows);
+  drawFcDishes(r);
+  drawFcMissing(r);
+}
+// food cost % each month: what the recipes expect next to what was bought
+function drawFcCompare(rows, H = 300) {
+  const t = T(), k = t.fc, id = 'c-fc-compare', M = { t: 26, r: 8, b: 28, l: 40 };
+  const { svg, w, show, hide } = frame(id, H);
+  svg.attr('aria-label', k.compareTitle);
+  const x = band(rows, M, w, rows.length < 3 ? 0.45 : 0.25), x2 = d3.scaleBand().domain(['e', 'a']).range([0, x.bandwidth()]).padding(0.12);
+  const top = d3.max(rows, (r) => Math.max(r.expP, r.actP || 0)) || 10;
+  const y = d3.scaleLinear().domain([0, top * 1.2]).nice().range([H - M.b, M.t]);
+  yAxis(svg, y, M.l, w - M.r, (v) => v + '%');
+  xAxis(svg, x, H - M.b, t.mLabel, 1);
+  rows.forEach((r) => {
+    [['e', r.expP, 'var(--s3)'], ['a', r.actP, 'var(--s1)']].forEach(([key, v, col]) => {
+      if (v == null) return;
+      const x0 = x(r.m) + x2(key);
+      svg.append('path').attr('d', barPath(x0, y(v), x2.bandwidth(), y(0))).style('fill', col);
+      const tone = key === 'a' ? toneOf(v - r.expP <= C.foodCostGap) : null;
+      label(svg, x0 + x2.bandwidth() / 2, y(v) - 6, pct(v), tone);
+    });
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', y(0)).attr('y2', y(0));
+  hitBand(svg, x, rows, M.t, H - M.t - M.b, (ev, r) => show(ev, t.mLabel(r.m), [
+    ['var(--s3)', k.expected, `${money(r.expAll)} · ${pct(r.expP)}`],
+    ['var(--s1)', k.actual, r.actual == null ? '—' : `${money(r.actual)} · ${pct(r.actP)}`],
+    [null, k.gap, r.actP == null ? '—' : signPts(r.actP - r.expP)],
+    [null, k.coverage, pct(r.coverage)]]), hide);
+}
+// which dishes the ingredients went into, by recipe cost
+function drawFcDishes(r) {
+  const t = T(), k = t.fc;
+  const by = [...d3.rollup(r.L, (ls) => ({ q: d3.sum(ls, (l) => l.q), v: d3.sum(ls, (l) => l.cost), s: d3.sum(ls, (l) => l.sales) }), (l) => l.r.n)]
+    .map(([n, o]) => ({ n, ...o, rows: [] }));
+  hbars('c-fc-dishes', by, 'var(--s1)', k.dishesTitle, (o) => (o.other ? [[null, k.cost, money(o.v)]] : [
+    [null, k.qty, d3.format(',.0f')(o.q)], [null, k.cost, money(o.v)], [null, k.salesWord, money(o.s)], [null, k.costPct, pct(o.s ? o.v / o.s * 100 : 0)]]),
+  { limit: 10, fill: true, height: fillTo('c-fc-dishes', 'c-fc-compare', 300) });
+}
+// what was sold that has no recipe yet, biggest sales first
+function drawFcMissing(r) {
+  const t = T(), k = t.fc;
+  const by = [...d3.rollup(r.M, (xs) => ({ q: d3.sum(xs, (x) => x.q), s: d3.sum(xs, (x) => x.sales), cat: xs[0].cat }), (x) => x.n)]
+    .map(([n, o]) => ({ n, ...o })).sort((a, b) => b.s - a.s);
+  const top = by.slice(0, 12), rest = by.slice(12);
+  const rowsOut = top.map((o) => [o.n, [o.cat, 'muted'], d3.format(',.0f')(o.q), money(o.s), pct(r.sales ? o.s / r.sales * 100 : 0)]);
+  if (rest.length) rowsOut.push([[k.more(rest.length), 'muted'], '', d3.format(',.0f')(d3.sum(rest, (o) => o.q)), money(d3.sum(rest, (o) => o.s)), pct(r.sales ? d3.sum(rest, (o) => o.s) / r.sales * 100 : 0)]);
+  const h = k.missHeads;
+  listTable('t-fc-missing', [[h[0], true], [h[1], true], [h[2]], [h[3]], [h[4]]], rowsOut, k.allCovered);
+}
 /* ---------- P&L: the sheet itself, one year at a time ---------- */
 const PNL_KEY = new Set(['GROSS PROFIT', 'PROFIT']);
 function drawPnl() {
@@ -1691,18 +1859,19 @@ const DRAW = {
   budget: [drawBudget],
   labour: [drawLabourKpis, drawLabourPct, drawPerLabour, drawLabourMix, drawLabourSplit],
   dish: [drawDish],
+  foodcost: [drawFoodCost],
   reimburse: [drawReimb],
   payments: [drawPayments],
   robot: [drawRobot]
 };
 function showPage() {
   const t = T(), pg = state.page;
-  const names = { pnl: t.navPnl, overview: t.navOverview, budget: t.navBudget, labour: t.navLabour, dish: t.navDish, reimburse: t.navReimb, payments: t.navPay, robot: t.navRobotRev };
+  const names = { pnl: t.navPnl, overview: t.navOverview, budget: t.navBudget, labour: t.navLabour, dish: t.navDish, foodcost: t.navFc, reimburse: t.navReimb, payments: t.navPay, robot: t.navRobotRev };
   PAGES.forEach((p) => { document.getElementById(p).hidden = p !== pg; });
   document.querySelectorAll('#nav a').forEach((a) => (a.dataset.page === pg ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.getElementById('page-title').textContent = names[pg];
   document.getElementById('page-sub').textContent = t.pageSub[pg];
-  document.querySelector('.head .controls').hidden = pg === 'budget' || pg === 'dish' || pg === 'payments' || pg === 'reimburse' || pg === 'robot';
+  document.querySelector('.head .controls').hidden = pg === 'budget' || pg === 'dish' || pg === 'foodcost' || pg === 'payments' || pg === 'reimburse' || pg === 'robot';
   // on a phone the nav is one scrolling row: bring the current page into view
   const nav = document.getElementById('nav'), curA = nav.querySelector('a[aria-current]');
   if (curA && getComputedStyle(nav).flexDirection === 'row') nav.scrollLeft = curA.offsetLeft - nav.offsetLeft - 16;

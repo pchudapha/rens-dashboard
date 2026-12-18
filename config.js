@@ -17,6 +17,39 @@ window.CONFIG = {
   dishTab: 'Cost',
   dishGid: '1689992807',
   dishCostTarget: 25,
+  // Food Cost Check page: monthly item sales exported from the POS (Month, Category, Category/Item, Net sales,
+  // Modifier name, Modifier qty. sold, Sold). Blank Category / Category/Item cells carry down from the row above.
+  salesTab: 'Dish Sales',
+  salesGid: '799747689',
+  // POS categories that are not food (left out, like Alcohol and Drinks on the Weekly Budget page)
+  salesExclude: ['Drinks', 'Alcohol'],
+  // POS categories sold for delivery: their dishes use the delivery cost (with container) from the Cost tab
+  salesDelivery: /uber|online|doordash|skip|fantuan|delivery/i,
+  // POS name -> recipe name in the Cost tab, where the two differ. Dishes whose protein or size is a modifier
+  // (Pad Thai + Chicken, Tom Yum Fish Hotpot + R - One Flavor) are matched to "Pad Thai Chicken", "... (R)" by themselves.
+  // gap (percentage points of food sales) between bought and expected food cost that still counts as normal
+  foodCostGap: 3,
+  dishAlias: {
+    'Meat Lover Platter (Great Value)': 'Meat Lover Platter',
+    'Slow Braised Panang Curry Beef Ribs': 'Panang Curry Beef Ribs',
+    'Crispy Soft Shell Crab Karee': 'Soft Shell Crab Karee',
+    'Giant Pineapple Seafood Fried Rice': 'Pineapple Fried Rice',
+    'Fried Rice - Tom Yum Crab & Fish Roe': 'Crab & Fish Roe Fried Rice',
+    'Tom Yum Crab & Fish Roe Fried Rice': 'Crab & Fish Roe Fried Rice',
+    'Classic Thai Style Fried Rice': 'Classic Thai Fried Rice',
+    'Papaya Salad': 'Green Papaya Salad',
+    'Pork Spring Roll': 'Pork Spring Roll (4 Pcs)',
+    'House Made Crispy Pork Spring Roll': 'Pork Spring Roll (4 Pcs)',
+    'Thai Style Chicken Wings': 'Chicken Wings (8 pcs)',
+    'Signature Rib Eye Steak Salad': 'Rib Eye Steak Salad',
+    'Pomelo Tuna Sashimi Salad': 'Pomelo Tuna Salad',
+    'Thai Curry Fish Hotpot': 'Green Curry Fish Hotpot',
+    'Creamy Tom Yum Seafood Soup': 'Tom Yum Seafood Soup',
+    'Tom Kha Coconut Chicken Soup': 'Tom Kha Chicken Soup',
+    'Golden Banana Rolls': 'Banana Rolls',
+    'House Made Coconut Ice Cream': 'Coconut Ice Cream',
+    'Coconut Ice Cream (1 Scoop)': 'Coconut Ice Cream'
+  },
   // Weekly Budget page: purchases (cost of goods sold) should stay at this % of sales.
   purchaseTarget: 25,
   // Weekly Budget is food only: these cost-of-goods lines from the P&L are left out
