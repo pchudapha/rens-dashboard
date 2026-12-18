@@ -1166,6 +1166,7 @@ function drawBudget() {
   if (state.tabs.bills) drawBudgetWeek(state.tabs.bills, wkDays, dayBudget, wkBudget, now, range(cur.a, cur.z), monthSpent, mBudget);
   else drawBudgetMock(wkDays, dayBudget, wkBudget, cats, now, range(cur.a, cur.z));
   document.querySelector('#budget .mock-badge').hidden = !!state.tabs.bills;
+  document.querySelector('#budget .mock-card').classList.toggle('real', !!state.tabs.bills);
   listTable('t-bg-cat', [[b.cHeads[0], true], [b.cHeads[1]], [b.cHeads[2]], [b.cHeads[3]]], cats.map((c) => [c.n, pct(c.share * 100), [money(wkBudget * c.share), 'strong'], money(mBudget * c.share)])
     .concat([[b.total, '100%', [money(wkBudget), 'strong'], [money(mBudget), 'strong']]]), '');
   document.getElementById('bg-month-sub').textContent = b.monthSub(goal);

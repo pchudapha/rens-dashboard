@@ -269,6 +269,7 @@ details.more[open] > summary { margin-bottom: 12px; }
 @media (max-width: 640px) { .wk-bar { flex-direction: column; } .wk-bar li { flex-direction: row; align-items: baseline; gap: 10px; border-radius: 0 !important; } .wk-bar li:first-child { border-radius: 10px 10px 0 0 !important; } .wk-bar li:last-child { border-radius: 0 0 10px 10px !important; } .w-val { margin-left: auto; order: 2; } .w-days { order: 1; } }
 /* weekly tracker mockup */
 .mock-card { border-style: dashed; }
+.mock-card.real { border-style: solid; }
 .mock-badge { display: inline-block; vertical-align: middle; margin-left: 6px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); }
 .mock-badge[hidden] { display: none; }
 .mk-grid { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 24px; }
