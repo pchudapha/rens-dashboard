@@ -14,6 +14,9 @@ window.CONFIG = {
   robotGid: '18210549',
   // Recipe costing tab for the Cost per Dish page: one block per dish (title, No./Ingredients table, Dine-in and Delivery summary).
   // Found by name; dishGid is used if the name is not found. dishCostTarget is the food cost % a dish should stay at or under.
+  // Weekly Budget page: food supplier bills (Supplier, Due Date, amount, balance, Status, Bill No., Bill Date; dates day/month/year)
+  billsTab: 'COGS',
+  billsGid: '120688642',
   dishTab: 'Cost',
   dishGid: '1689992807',
   dishCostTarget: 25,

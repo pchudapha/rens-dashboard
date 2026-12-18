@@ -248,6 +248,22 @@ async function loadRobotTab() {
     return out.length ? out : null;
   } catch (e) { return null; }
 }
+/* Supplier bills for the Weekly Budget page: Supplier, Due Date, amount, balance, Status, Bill No., Bill Date.
+   Read from the HTML view because gviz drops dates it cannot read as month/day. */
+async function loadBillsTab() {
+  try {
+    const gid = await gidOf(C.billsTab, C.billsGid);
+    if (!gid) return null;
+    const grid = htmlGrid(await fetchHtml(sheetHtml(`htmlview/sheet?headers=false&gid=${gid}`)));
+    const hr = grid.findIndex((r) => r && r.some((v) => norm(v) === 'supplier') && r.some((v) => norm(v) === 'bill date'));
+    if (hr < 0) return null;
+    const keys = grid[hr].map(norm), col = (r, ...names) => { for (const n of names) { const i = keys.indexOf(n); if (i >= 0 && r[i]) return r[i]; } return ''; };
+    const out = grid.slice(hr + 1).filter(Boolean).map((r) => ({ sup: col(r, 'supplier') || '—', date: dmy(col(r, 'bill date')), due: dmy(col(r, 'due date')),
+      amt: toNum(col(r, 'amount')), bal: toNum(col(r, 'balance')), status: col(r, 'status'), no: col(r, 'bill no.', 'bill no') }))
+      .filter((x) => x.amt && x.date);
+    return out.length ? out : null;
+  } catch (e) { return null; }
+}
 /* POS item sales by month. Category rows, item rows (Sold, Net sales) and modifier rows (Modifier qty. sold) as exported;
    blank Month / Category / Category/Item cells carry down. Read from the HTML view so "1/2026" stays as typed. */
 function salesMonth(v) {
@@ -298,15 +314,17 @@ async function loadCostTab() {
   } catch (e) { return null; }
 }
 async function loadTabs() {
-  const [r, p, d, rb, ds] = await Promise.all([
+  const [r, p, d, rb, ds, bl] = await Promise.all([
     loadTab(C.reimbursementsTab, [['员工', 'staff'], ['总金额', '金额', 'amount', 'total']]),
     loadTab(C.paymentsTab, [['payee', '收款人'], ['总金额', 'amount', 'total', '金额'], ['paid?', 'paid', 'status']]),
     loadCostTab(),
     loadRobotTab(),
-    loadSalesTab()
+    loadSalesTab(),
+    loadBillsTab()
   ]);
   return {
     dish: d,
+    bills: bl,
     sales: ds,
     robot: rb,
     // one row per item a staff member bought: 员工 staff, 发票日期 receipt date, Store, 费用类型 category, 费用细节 item,
@@ -1144,11 +1162,63 @@ function drawBudget() {
   const cats = foodLines.map((l) => ({ n: item(l.n), v: d3.sum(rows, (r) => l.v[r.i]) })).filter((c) => c.v / cogs >= 0.001).sort((a, b) => b.v - a.v);
   const tot = d3.sum(cats, (c) => c.v);
   cats.forEach((c) => { c.share = c.v / tot; });
-  drawBudgetMock(wkDays, dayBudget, wkBudget, cats, now, range(cur.a, cur.z));
+  const monthSpent = state.tabs.bills ? d3.sum(state.tabs.bills.filter((x) => x.date >= first && x.date <= last), (x) => x.amt) : null;
+  if (state.tabs.bills) drawBudgetWeek(state.tabs.bills, wkDays, dayBudget, wkBudget, now, range(cur.a, cur.z), monthSpent, mBudget);
+  else drawBudgetMock(wkDays, dayBudget, wkBudget, cats, now, range(cur.a, cur.z));
+  document.querySelector('#budget .mock-badge').hidden = !!state.tabs.bills;
   listTable('t-bg-cat', [[b.cHeads[0], true], [b.cHeads[1]], [b.cHeads[2]], [b.cHeads[3]]], cats.map((c) => [c.n, pct(c.share * 100), [money(wkBudget * c.share), 'strong'], money(mBudget * c.share)])
     .concat([[b.total, '100%', [money(wkBudget), 'strong'], [money(mBudget), 'strong']]]), '');
   document.getElementById('bg-month-sub').textContent = b.monthSub(goal);
   drawBudgetMonths(rows, goal, fillTo('c-bg-month', 't-bg-cat', 300));
+}
+// this week from the supplier bills in the COGS tab: budget, spent and left; each day against the daily budget; by supplier
+function drawBudgetWeek(bills, days, dayBudget, wkBudget, now, rangeTxt, monthSpent, mBudget) {
+  const t = T(), b = t.bg, today = Math.round((now - days[0]) / 864e5);
+  const key = (d) => +d, inWeek = bills.filter((x) => x.date >= days[0] && x.date <= days[days.length - 1]);
+  const spent = days.map((d) => d3.sum(inWeek.filter((x) => key(x.date) === key(d)), (x) => x.amt));
+  const used = d3.sum(spent), left = wkBudget - used, daysLeft = Math.max(0, days.length - today - 1), perDay = daysLeft ? left / daysLeft : 0;
+  document.getElementById('bg-mock-sub').textContent = b.realSub(rangeTxt);
+  const el = document.getElementById('bg-mock');
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const sum = mk('div', 'mk-sum'), nums = mk('div', 'mk-nums');
+  [[b.mBudget, money(wkBudget), ''], [b.mUsed, money(used), ''], [b.mLeft, money(left), left >= 0 ? 'txt-good' : 'txt-bad']].forEach(([l, v, c]) => {
+    const d = mk('div', 'mk-num'); d.append(mk('span', 'mk-lbl', l), mk('span', 'mk-val ' + c, v)); nums.appendChild(d);
+  });
+  const bar = mk('div', 'mk-bar'); const fill = mk('span'); fill.style.width = Math.min(100, used / wkBudget * 100) + '%'; bar.appendChild(fill);
+  const mark = mk('i', 'mk-today'); mark.style.left = (today + 0.5) / days.length * 100 + '%'; mark.title = b.paceMark; bar.appendChild(mark);
+  sum.append(nums, bar, mk('p', 'mk-note', b.mUsedPct(pct(used / wkBudget * 100))));
+  if (daysLeft) sum.append(mk('p', 'mk-note strong', b.mPerDay(daysLeft, money(Math.max(0, perDay)))));
+  const mo = mk('p', 'mk-note'); mo.append(document.createTextNode(b.monthSoFar + ' '), mk('b', monthSpent > mBudget ? 'txt-bad' : '', money(monthSpent)), document.createTextNode(` / ${money(mBudget)}`));
+  sum.append(mo);
+  const chart = mk('div', 'mk-chart'); chart.id = 'c-bg-mock-days';
+  // suppliers billed this week, biggest first
+  const sups = d3.rollups(inWeek, (v) => ({ v: d3.sum(v, (x) => x.amt), c: v.length }), (x) => x.sup).map(([n, o]) => ({ n, ...o })).sort((a, c) => c.v - a.v);
+  const catBox = mk('ul', 'mk-cats'), top = d3.max(sups, (x) => x.v) || 1;
+  if (!sups.length) catBox.appendChild(mk('li', 'mk-note', b.noBills));
+  sups.slice(0, 6).forEach((x) => {
+    const li = mk('li'), head = mk('div', 'mk-cat-head');
+    head.append(mk('span', '', x.n), mk('span', '', `${money(x.v)} · ${b.billsWord(x.c)}`));
+    const cb = mk('div', 'mk-bar thin'), cf = mk('span'); cf.style.width = x.v / top * 100 + '%'; cb.appendChild(cf);
+    li.append(head, cb); catBox.appendChild(li);
+  });
+  const col = (title, node) => { const d = mk('div', 'mk-col'); d.append(mk('h3', '', title), node); return d; };
+  el.replaceChildren(col(b.mColWeek, sum), col(b.mColDays, chart), col(b.mColSup, catBox));
+  const H = 170, M = { t: 18, r: 4, b: 24, l: 36 };
+  const data = days.map((d, i) => ({ m: String(i), d, v: spent[i], bud: dayBudget(d), bills: inWeek.filter((x) => key(x.date) === key(d)) }));
+  const { svg, w, show, hide } = frame('c-bg-mock-days', H);
+  const x = d3.scaleBand().domain(data.map((r) => r.m)).range([M.l, w - M.r]).padding(0.28);
+  const yS = d3.scaleLinear().domain([0, d3.max(data, (r) => Math.max(r.v, r.bud)) * 1.25]).nice().range([H - M.b, M.t]);
+  yAxis(svg, yS, M.l, w - M.r, axisMoney, 3);
+  data.forEach((r, i) => {
+    svg.append('text').attr('class', 'lbl').attr('x', x(r.m) + x.bandwidth() / 2).attr('y', H - 8).attr('text-anchor', 'middle').style('fill', i === today ? 'var(--ink)' : null).style('font-weight', i === today ? 700 : null)
+      .text(r.d.toLocaleDateString(t.htmlLang, { weekday: 'short' }));
+    if (r.v) svg.append('path').attr('d', barPath(x(r.m), yS(r.v), x.bandwidth(), yS(0), 3)).style('fill', 'var(--s1)');
+    svg.append('line').attr('x1', x(r.m) - 3).attr('x2', x(r.m) + x.bandwidth() + 3).attr('y1', yS(r.bud)).attr('y2', yS(r.bud)).style('stroke', 'var(--ink)').attr('stroke-dasharray', '4 3');
+    if (r.v) label(svg, x(r.m) + x.bandwidth() / 2, Math.min(yS(r.v), yS(r.bud)) - 5, kShort(r.v), toneOf(r.v <= r.bud), { anchor: 'middle' });
+  });
+  svg.append('line').attr('class', 'base').attr('x1', M.l).attr('x2', w - M.r).attr('y1', yS(0)).attr('y2', yS(0));
+  hitBand(svg, x, data, M.t, H - M.t - M.b, (ev, r) => show(ev, r.d.toLocaleDateString(t.htmlLang, { weekday: 'long', day: 'numeric', month: 'short' }),
+    r.bills.map((x) => [null, x.sup, money(x.amt)]).concat([['var(--s1)', b.mUsed, money(r.v)], [null, b.dayBudgetWord, money(r.bud)]])), hide);
 }
 // MOCKUP of the weekly tracker: sample spending until the purchases tab exists
 function drawBudgetMock(days, dayBudget, wkBudget, cats, now, rangeTxt) {
