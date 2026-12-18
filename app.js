@@ -824,7 +824,8 @@ function drawHeat() {
 
 function fillMonths() {
   const t = T(), sel = document.getElementById('wf-month'), rows = yearRows();
-  if (state.month !== 'all' && !rows.some((r) => r.m === state.month)) state.month = rows[rows.length - 1].m;
+  // the whole selected year unless a month was picked on this visit
+  if (state.month !== 'all' && !rows.some((r) => r.m === state.month)) state.month = 'all';
   sel.replaceChildren(new Option(t.wfAllYear(state.year), 'all'), ...rows.map((r) => new Option(t.mLabel(r.m), r.m)));
   sel.value = state.month;
 }
@@ -1723,9 +1724,8 @@ function drawFoodCost() {
   const recipes = state.tabs.dish || [];
   const all = matchSales(items, recipes).lines.filter((l) => !l.deliv), lines = all.filter((l) => l.r.costD > 0);
   const months = [...new Set(items.map((i) => i.m))].sort();
-  // start on the latest month that the P&L also has
-  const withPl = months.filter((m) => S.some((r) => r.m === m));
-  if (!state.fcMonth || !months.includes(state.fcMonth)) state.fcMonth = (withPl.length ? withPl : months)[(withPl.length ? withPl : months).length - 1];
+  // start on the latest month
+  if (!state.fcMonth || !months.includes(state.fcMonth)) state.fcMonth = months[months.length - 1];
   const seg = document.getElementById('fc-months');
   seg.replaceChildren(...months.map((m) => {
     const b = elx('button', '', t.mLabel(m)); b.type = 'button'; b.setAttribute('aria-pressed', String(state.fcMonth === m));
@@ -1988,7 +1988,12 @@ function render() {
 }
 
 /* ---------- events ---------- */
-window.addEventListener('hashchange', () => { state.page = pageFromHash(); render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => {
+  state.page = pageFromHash();
+  // every visit starts from the defaults: whole year on the overview, all months on reimbursements, latest month on food cost
+  state.month = null; state.reimbMonth = null; state.fcMonth = null;
+  render(); window.scrollTo(0, 0);
+});
 document.getElementById('wf-month').addEventListener('change', (e) => { state.month = e.target.value; drawWaterfall(); });
 window.addEventListener('resize', () => { if (state.page === 'overview') { clearTimeout(window.__eq); window.__eq = setTimeout(equalizeOverview, 200); } });
 document.querySelectorAll('#lang-switch button').forEach((b) => b.addEventListener('click', () => { window.I18N.set(b.dataset.lang); render(); }));

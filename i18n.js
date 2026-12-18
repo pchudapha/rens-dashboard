@@ -232,7 +232,7 @@
     robWaiting: 'Waiting for payment',
     robDays: (d) => `${d} ${d === 1 ? 'day' : 'days'}`,
     robMore: (n) => `+${n} more`,
-    navPnl: 'P&L', pnlTitle: 'Profit & loss statement', pnlAmount: 'Amount', pnlShare: '% of income', pnlTotal: (y) => `Total ${y}`, pnlOffline: 'The P&L sheet could not be loaded right now.',
+    navPnl: 'P&L', pnlTitle: 'Profit & Loss Statement', pnlAmount: 'Amount', pnlShare: '% of income', pnlTotal: (y) => `Total ${y}`, pnlOffline: 'The P&L sheet could not be loaded right now.',
     navFc: 'Food Cost Check',
     fcSetupTitle: 'Connect the dish sales tab',
     fcSetupBody: 'Add a tab named "Dish Sales" with the POS item sales report for each month, and a Month column in front.',
