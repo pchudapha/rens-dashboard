@@ -79,19 +79,19 @@ export default async function middleware(req) {
 
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function page(state, next) {
-  const msg = state === 'wrong' ? '<p class="err" role="alert">Wrong password · 密码错误</p>'
-    : state === 'setup' ? '<p class="err" role="alert">The password is not set up yet · 尚未设置密码</p>' : '';
+  const msg = state === 'wrong' ? '<p class="err" role="alert">Wrong password</p>'
+    : state === 'setup' ? '<p class="err" role="alert">The password is not set up yet</p>' : '';
   const body = state === 'computer'
     ? '<p class="note">This dashboard is available on a computer only.</p><p class="note zh">此仪表板仅限在电脑上使用。</p>'
     : `<div class="card">
-      <h1>Sign in <span>· 登录</span></h1>
-      <p class="sub">Enter the password to open the dashboard · 请输入密码以打开仪表板</p>
+      <h1>Sign in</h1>
+      <p class="sub">Enter the password to open the dashboard</p>
       ${msg}
       ${state === 'setup' ? '' : `<form method="post" action="/login">
         <input type="hidden" name="next" value="${esc(safeNext(next))}">
-        <label for="pw">Password · 密码</label>
+        <label for="pw">Password</label>
         <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
-        <button type="submit">Sign in · 登录</button>
+        <button type="submit">Sign in</button>
       </form>`}
     </div>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -103,7 +103,7 @@ function page(state, next) {
   main{width:100%;max-width:380px;display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center}
   img{width:220px;max-width:70%;height:auto;border-radius:8px}
   .card{width:100%;text-align:left;background:#fff;color:#14213d;border-radius:16px;padding:28px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
-  h1{margin:0;font-size:20px;font-weight:600} h1 span{color:#6b7280;font-weight:500}
+  h1{margin:0;font-size:20px;font-weight:600}
   .sub{margin:4px 0 0;font-size:13px;color:#6b7280}
   form{margin-top:22px;display:flex;flex-direction:column}
   label{font-size:13px;font-weight:500;color:#374151;margin-bottom:6px}
