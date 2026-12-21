@@ -22,9 +22,16 @@ Each time the page opens it reads the **P&L** tab of the company Google Sheet li
 
 ## Access
 
-The dashboard is open to anyone with the link on a computer. Phones and tablets (iPad included) get a "computer only" notice: `middleware.js` refuses the page to phone and tablet browsers, and the check at the top of `index.html` also catches an iPad asking for the desktop site.
+One shared password, like the EV dashboard. `middleware.js` sends anyone not signed in to `/login`; the right password sets a signed cookie for 12 hours. `/logout` (the Sign out link in the sidebar) signs that browser out.
 
-`middleware.js` can close the site to everyone but the owner again: set `CLOSED = true` and push. The owner then opens `/owner?key=…` once per browser (the key is kept outside the repo; only its hash is in the code), and `/owner/out` signs that browser out.
+Set in Vercel → Project → Settings → Environment Variables (Production), then redeploy:
+
+- `DASHBOARD_PASSWORD`: the password everyone types
+- `SESSION_SECRET`: a long random string (at least 16 characters) that signs the cookie
+
+Until both are set, the login page says the password is not set up and the dashboard stays locked. Changing either signs everyone out.
+
+Phones and tablets (iPad included) get a "computer only" notice: `middleware.js` refuses the page to phone and tablet browsers, and the check at the top of `index.html` also catches an iPad asking for the desktop site.
 
 ## Files
 
@@ -36,7 +43,7 @@ The dashboard is open to anyone with the link on a computer. Phones and tablets 
 | `i18n.js` | English and Chinese text |
 | `app.js` | Loading, calculations and charts (d3) |
 | `snapshot.js` | Fallback copy of the sheet |
-| `middleware.js` | Owner-only access while the site is closed |
+| `middleware.js` | Password sign-in; phones and tablets refused |
 
 Language: toggle in the top-right corner, or open with `?lang=en` / `?lang=zh`.
 
